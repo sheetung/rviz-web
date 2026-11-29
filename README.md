@@ -131,6 +131,14 @@ APP_PORT=3000
 ./start.sh local
 ```
 
+如果 `astral.sh` 无法访问，可在 `.env` 中设置 `RVIZWEB_UV_INSTALL_INDEX` 为可用的 PyPI 镜像，再运行 `./start.sh sync`。例如：
+
+```dotenv
+RVIZWEB_UV_INSTALL_INDEX=https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple
+```
+
+该设置需要 `python3 -m pip`，只用于安装 `uv` 本身。
+
 浏览器打开 **http://localhost:3000/**；其他设备使用运行机器的局域网 IP。按 `Ctrl+C` 停止服务。
 
 原生 ROS1 部署将 `.env` 改为以下配置，使用相同启动命令：

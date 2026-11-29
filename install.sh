@@ -59,9 +59,16 @@ load_ros() {
 ensure_uv() {
   command -v uv >/dev/null 2>&1 && return
 
-  check_command curl
   log "uv not found; installing uv"
-  curl -LsSf https://astral.sh/uv/install.sh | sh
+  if [[ -n "${RVIZWEB_UV_INSTALL_INDEX:-}" ]]; then
+    check_command python3
+    python3 -m pip install --user --only-binary=:all: \
+      --index-url "$RVIZWEB_UV_INSTALL_INDEX" uv
+  else
+    check_command curl
+    curl -LsSf https://astral.sh/uv/install.sh | sh \
+      || fail "Unable to install uv. Set RVIZWEB_UV_INSTALL_INDEX to a reachable PyPI mirror, or install uv manually."
+  fi
   hash -r
   command -v uv >/dev/null 2>&1 || fail "uv installation completed but uv is not available in PATH"
 }
