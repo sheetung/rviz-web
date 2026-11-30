@@ -3,9 +3,11 @@ import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 
 const source = readFileSync(new URL('../src/utils/initialTheme.js', import.meta.url), 'utf8')
-  .replace(/^import .*$/m, '')
+  .replace(/^import .*$/gm, '')
   .replaceAll('import.meta.env', 'env')
   .replace('export const initializeTheme', 'globalThis.initializeTheme')
+const startupConfig = readFileSync(new URL('../src/utils/startupConfig.js', import.meta.url), 'utf8')
+  .replace(/^export /gm, '')
 for (const socket of ['/ws/ros1', '/ws/ros2']) {
   const calls = []
   const document = { documentElement: { dataset: {}, classList: { remove() {} } } }
@@ -21,7 +23,7 @@ for (const socket of ['/ws/ros1', '/ws/ros2']) {
       return { ok: true, json: async () => ({ config: { appearance: { theme: 'light' } } }) }
     }
   })
-  vm.runInContext(source, context)
+  vm.runInContext(`${startupConfig}\n${source}`, context)
   await context.initializeTheme()
   assert.equal(calls[0].length, 2, 'Theme configuration must not use legacy ROS socket routing')
   assert.equal(document.documentElement.dataset.theme, 'light')

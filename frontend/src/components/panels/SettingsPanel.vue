@@ -20,7 +20,7 @@
           <el-select v-model="selectedConfigName" placeholder="选择配置" size="small" class="config-select">
             <el-option v-for="file in configFiles" :key="file" :label="file" :value="file" />
           </el-select>
-          <el-button size="small" @click="loadSelectedConfig">读取</el-button>
+          <el-button size="small" @click="loadSelectedConfig()">读取</el-button>
           <el-button size="small" type="danger" text @click="deleteSelectedConfig">删除</el-button>
         </div>
       </div>
@@ -88,6 +88,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useConfigStatusStore } from '../../composables/useConfigStatusStore'
 import { configApi } from '../../services/api'
 import { systemMessage } from '../../composables/useSystemMessage'
+import { forgetConfig, normalizeConfigName, rememberConfig, startupConfigNames } from '../../utils/startupConfig'
 
 export default {
   name: 'SettingsPanel',
@@ -150,12 +151,6 @@ export default {
     })
 
     const displayCount = computed(() => props.displaySnapshot.length)
-
-    const normalizeConfigName = (name) => {
-      const trimmed = (name || 'default.rvizweb').trim()
-      const withoutOldSuffix = trimmed.endsWith('.rviz') ? trimmed.slice(0, -5) : trimmed
-      return withoutOldSuffix.endsWith('.rvizweb') ? withoutOldSuffix : `${withoutOldSuffix}.rvizweb`
-    }
 
     const buildConfig = () => ({
       ...props.settingsSnapshot,
@@ -294,6 +289,7 @@ export default {
         configName.value = name
         selectedConfigName.value = name
         configStatusStore.markSaved(name, config, result.modified_at)
+        rememberConfig(name)
         emit('config-saved', config)
         await loadConfigFiles()
         systemMessage.success(`配置已保存: ${name}`)
@@ -302,26 +298,32 @@ export default {
       }
     }
 
-    const loadSelectedConfig = async () => {
-      if (!selectedConfigName.value) return
+    const loadSelectedConfig = async ({ quiet = false } = {}) => {
+      const requestedName = selectedConfigName.value
+      if (!requestedName) return false
       try {
-        const data = await configApi.getConfig(selectedConfigName.value)
+        const data = await configApi.getConfig(requestedName)
         const nextConfig = validateConfig(data.config || data)
         applyConfig(nextConfig)
-        const loadedName = data.name || selectedConfigName.value
+        const loadedName = data.name || requestedName
         configName.value = loadedName
         await nextTick()
         configStatusStore.markLoaded(loadedName, buildConfig(), data.modified_at)
+        rememberConfig(loadedName)
         if (data.repaired) {
           systemMessage.success(
-            `配置已读取并自动修复 ${data.repairs?.length || 1} 项: ${selectedConfigName.value}`
+            `配置已读取并自动修复 ${data.repairs?.length || 1} 项: ${loadedName}`
           )
         } else {
-          systemMessage.success(`配置已读取: ${selectedConfigName.value}`)
+          systemMessage.success(`配置已读取: ${loadedName}`)
         }
+        return true
       } catch (error) {
-        const message = systemMessage.getErrorMessage(error, '读取配置失败')
-        systemMessage.error(`${message}，当前界面未修改`)
+        if (!quiet) {
+          const message = systemMessage.getErrorMessage(error, '读取配置失败')
+          systemMessage.error(`${message}，当前界面未修改`)
+        }
+        return false
       }
     }
 
@@ -330,6 +332,7 @@ export default {
       try {
         const deletedName = selectedConfigName.value
         await configApi.deleteConfig(deletedName)
+        forgetConfig(deletedName)
         configStatusStore.markDeleted(deletedName)
         systemMessage.success(`配置已删除: ${deletedName}`)
         selectedConfigName.value = ''
@@ -341,12 +344,10 @@ export default {
 
     const loadDefaultConfig = async () => {
       await loadConfigFiles()
-      const requestedConfig = normalizeConfigName(startupConfigName)
-      if (configFiles.value.includes(requestedConfig)) {
-        selectedConfigName.value = requestedConfig
-        await loadSelectedConfig()
-      } else {
-        systemMessage.error(`启动配置不存在: ${requestedConfig}`)
+      const names = startupConfigNames(startupConfigName)
+      for (const [index, name] of names.entries()) {
+        selectedConfigName.value = name
+        if (await loadSelectedConfig({ quiet: index < names.length - 1 })) return
       }
     }
 
