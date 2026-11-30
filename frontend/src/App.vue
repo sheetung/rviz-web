@@ -11,6 +11,7 @@
         </div>
       </div>
       <div class="header-right">
+        <FlightTelemetry />
         <connection-status />
       </div>
     </div>
@@ -24,12 +25,14 @@
 <script>
 import { onMounted, onUnmounted } from 'vue'
 import ConnectionStatus from './components/common/ConnectionStatus.vue'
+import FlightTelemetry from './components/common/FlightTelemetry.vue'
 import { useConnectionStore } from './composables/useConnectionStore'
 
 export default {
   name: 'App',
   components: {
-    ConnectionStatus
+    ConnectionStatus,
+    FlightTelemetry
   },
   setup() {
     const connectionStore = useConnectionStore()
@@ -362,7 +365,10 @@ body {
 .header-right {
   display: flex;
   align-items: center;
-  gap: 15px;
+  min-height: 32px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-panel);
 }
 
 .app-content {

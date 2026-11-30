@@ -91,6 +91,21 @@
           </el-checkbox>
         </div>
 
+        <div v-for="item in flightIndicators" :key="item.key" class="property-row global-property">
+          <span>{{ item.label }}话题</span>
+          <el-select
+            v-model="flightTopics[item.key]"
+            :filterable="allowSelectFiltering"
+            :aria-label="`${item.label}话题`"
+            clearable
+            placeholder="选择话题"
+            size="small"
+            @visible-change="onTopicSelectVisibleChange"
+          >
+            <el-option v-for="name in flightTopicOptions(item)" :key="name" :value="name" />
+          </el-select>
+        </div>
+
         <div class="property-row global-property">
           <span>轨迹</span>
           <el-checkbox
@@ -490,6 +505,7 @@ import { computed, ref, onMounted, watch } from 'vue'
 import { Plus, CopyDocument, Delete, View, Hide } from '@element-plus/icons-vue'
 import { useRosClient } from '../../composables/useRosClient'
 import { useConnectionStore } from '../../composables/useConnectionStore'
+import { flightIndicators, flightTopics } from '../../composables/flightTelemetryTopics'
 import { getThemeColor } from '../../utils/theme'
 import { ROS_TOPICS } from '../../config/rosTopics'
 import { systemMessage } from '../../composables/useSystemMessage'
@@ -637,6 +653,10 @@ export default {
     const availableOdomTopics = computed(() =>
       topicsMatchingMessageType(availableTopics.value, 'nav_msgs/msg/Odometry')
     )
+    const flightTopicOptions = item => [...new Set([
+      ...topicsMatchingMessageType(availableTopics.value, item.type).map(topic => topic.name),
+      flightTopics[item.key]
+    ].filter(Boolean))]
     const selectableFrameIds = computed(() => [...new Set([
       fixedFrame.value,
       ...props.frameIds,
@@ -940,6 +960,9 @@ export default {
       availableTopics,
       availableMessageTypes,
       availableOdomTopics,
+      flightIndicators,
+      flightTopics,
+      flightTopicOptions,
       fixedFrame,
       followFrame,
       globalExpanded,

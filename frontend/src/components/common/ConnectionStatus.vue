@@ -1,22 +1,18 @@
 <template>
   <div ref="statusRef" class="connection-status">
-    <el-badge
-      :type="badgeType"
-      is-dot
-      class="connection-badge"
-    >
       <el-button
-        :type="buttonType"
+        class="connection-trigger"
+        text
         size="small"
+        :aria-expanded="showDetails"
         @click="toggleDetails"
         :loading="connectionStore.isConnecting"
       >
-        <el-icon><Connection /></el-icon>
+        <span class="connection-dot" :class="badgeType" aria-hidden="true"></span>
         {{ connectionStore.connectionStatusText }}
         <span> · v2{{ connectionStore.capabilities?.read_only ? ' 只读' : '' }}</span>
         <el-icon class="details-arrow" :class="{ open: showDetails }"><ArrowDown /></el-icon>
       </el-button>
-    </el-badge>
 
     <transition name="status-popover">
       <div v-if="showDetails" class="status-popover-panel">
@@ -58,14 +54,13 @@
 
 <script>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { Connection, ArrowDown } from '@element-plus/icons-vue'
+import { ArrowDown } from '@element-plus/icons-vue'
 import { useConnectionStore } from '../../composables/useConnectionStore'
 import StatusPanel from '../panels/StatusPanel.vue'
 
 export default {
   name: 'ConnectionStatus',
   components: {
-    Connection,
     ArrowDown,
     StatusPanel
   },
@@ -93,20 +88,6 @@ export default {
           return 'danger'
         default:
           return 'info'
-      }
-    })
-
-    // 按钮类型
-    const buttonType = computed(() => {
-      switch (connectionStore.connectionStatus) {
-        case 'connected':
-          return 'success'
-        case 'connecting':
-          return 'warning'
-        case 'error':
-          return 'danger'
-        default:
-          return 'default'
       }
     })
 
@@ -143,7 +124,6 @@ export default {
       connectionStore,
       showDetails,
       badgeType,
-      buttonType,
       visibleTopics,
       hiddenTopicCount,
       frontendVersion,
@@ -164,9 +144,22 @@ export default {
   gap: 10px;
 }
 
-.connection-badge {
-  margin-right: 10px;
+.connection-trigger {
+  min-height: 30px;
+  padding-inline: 10px;
+  border-radius: var(--radius-sm);
 }
+
+.connection-dot {
+  width: 7px;
+  height: 7px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+.connection-dot.success { background: var(--success); }
+.connection-dot.warning { background: var(--warning); }
+.connection-dot.danger { background: var(--danger); }
 
 .details-arrow {
   margin-left: 4px;
