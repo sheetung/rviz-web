@@ -107,6 +107,14 @@
         </div>
 
         <div class="property-row global-property">
+          <span>语音播报</span>
+          <div class="display-setting-control">
+            <el-switch v-model="flightVoiceEnabled" :disabled="!flightVoiceSupported" aria-label="飞控语音播报" />
+            <span v-if="!flightVoiceSupported">浏览器不支持</span>
+          </div>
+        </div>
+
+        <div class="property-row global-property">
           <span>轨迹</span>
           <el-checkbox
             v-model="showTrajectory"
@@ -505,7 +513,7 @@ import { computed, ref, onMounted, watch } from 'vue'
 import { Plus, CopyDocument, Delete, View, Hide } from '@element-plus/icons-vue'
 import { useRosClient } from '../../composables/useRosClient'
 import { useConnectionStore } from '../../composables/useConnectionStore'
-import { flightIndicators, flightTopics } from '../../composables/flightTelemetryTopics'
+import { flightIndicators, flightTopics, flightVoiceEnabled, flightVoiceSupported } from '../../composables/flightTelemetryTopics'
 import { getThemeColor } from '../../utils/theme'
 import { ROS_TOPICS } from '../../config/rosTopics'
 import { systemMessage } from '../../composables/useSystemMessage'
@@ -962,6 +970,8 @@ export default {
       availableOdomTopics,
       flightIndicators,
       flightTopics,
+      flightVoiceEnabled,
+      flightVoiceSupported,
       flightTopicOptions,
       fixedFrame,
       followFrame,
