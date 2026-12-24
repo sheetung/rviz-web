@@ -14,17 +14,13 @@ check_ros_python() {
 
 load_ros_environment() {
   local setup_file previous_version="${ROS_VERSION:-}" previous_distro="${ROS_DISTRO:-}"
-  local socket_path="${ROS_WS_URL-/ws/ros2}" selected_version=2 setup_paths setup_variable
-  socket_path="${socket_path%%[?#]*}"
-  case "$socket_path" in
-    /ws/ros1|*/ws/ros1) selected_version=1 ;;
-  esac
-  setup_variable="ROS${selected_version}_SETUP_PATHS"
-  setup_paths="${!setup_variable:-}"
-  [[ -n "$setup_paths" ]] || { echo "Set $setup_variable to your ROS setup file" >&2; return 1; }
-  for setup_file in $setup_paths; do
+  local -a setup_paths
+  read -r -a setup_paths <<< "${ROS_SETUP_PATHS:-}"
+  ((${#setup_paths[@]})) || { echo "Set ROS_SETUP_PATHS to your ROS setup file" >&2; return 1; }
+  for setup_file in "${setup_paths[@]}"; do
     [[ -f "$setup_file" ]] || { echo "ROS setup file missing: $setup_file" >&2; return 1; }
     set +u
+    # shellcheck source=/dev/null
     source "$setup_file" || { set -u; echo "Failed loading ROS setup: $setup_file" >&2; return 1; }
     set -u
     [[ "${ROS_VERSION:-}" == 1 || "${ROS_VERSION:-}" == 2 ]] || {
@@ -33,10 +29,6 @@ load_ros_environment() {
     if [[ -n "$previous_version" && "$previous_version" != "$ROS_VERSION" ]] ||
        [[ -n "$previous_distro" && "$previous_distro" != "${ROS_DISTRO:-}" ]]; then
       echo 'Mixed ROS environments. Start from a clean shell with one ROS installation.' >&2
-      return 1
-    fi
-    if [[ "$ROS_VERSION" != "$selected_version" ]]; then
-      echo "$setup_variable must provide ROS_VERSION=$selected_version (got $ROS_VERSION)" >&2
       return 1
     fi
     previous_version="$ROS_VERSION"

@@ -1,5 +1,6 @@
 #pragma once
 #include "rvizweb/messages.hpp"
+#include <charconv>
 #include <map>
 #include <sstream>
 #include <cstring>
@@ -7,7 +8,8 @@ namespace rvizweb {
 // Decode ROS1's wire format from the publisher's connection-header definition.
 // This supports workspace messages without generating/linking their C++ types.
 class Ros1Dynamic {
-  struct Field { std::string type, name; int64_t count = -2; };
+  enum class Shape { scalar, fixed, sequence };
+  struct Field { std::string type, name; Shape shape = Shape::scalar; uint32_t count = 0; };
  public:
   Ros1Dynamic(const std::string& type, const std::string& definition) : root_(type) {
     if (definition.size() > 1024 * 1024) throw std::length_error("Message definition limit reached");
@@ -21,10 +23,20 @@ class Ros1Dynamic {
       if (!(tokens >> f.type >> f.name)) continue;
       const auto bracket = f.type.find('[');
       if (bracket != std::string::npos) {
-        const auto n = f.type.substr(bracket + 1, f.type.size() - bracket - 2);
-        f.count = n.empty() ? -1 : std::stoll(n);
-        if (f.count > 1000000) throw std::length_error("Fixed array limit reached");
+        if (!bracket || f.type.back() != ']' || f.type.find(']') != f.type.size() - 1)
+          throw std::invalid_argument("Malformed ROS1 array type");
+        const auto begin = f.type.data() + bracket + 1;
+        const auto end = f.type.data() + f.type.size() - 1;
+        f.shape = begin == end ? Shape::sequence : Shape::fixed;
+        if (f.shape == Shape::fixed) {
+          const auto parsed = std::from_chars(begin, end, f.count);
+          if (parsed.ec != std::errc{} || parsed.ptr != end)
+            throw std::invalid_argument("Invalid ROS1 array length");
+          if (f.count > 1000000) throw std::length_error("Fixed array limit reached");
+        }
         f.type.resize(bracket);
+      } else if (f.type.find(']') != std::string::npos) {
+        throw std::invalid_argument("Malformed ROS1 array type");
       }
       if (f.type == "Header") f.type = "std_msgs/Header";
       else if (f.type.find('/') == std::string::npos && !primitive(f.type))
@@ -86,9 +98,9 @@ class Ros1Dynamic {
     if (found == fields_.end()) throw std::invalid_argument("Missing ROS1 message definition: " + type);
     Json::Value result(Json::objectValue);
     for (const auto& f : found->second) {
-      if (f.count == -2) result[f.name] = scalar(f.type, c, depth);
+      if (f.shape == Shape::scalar) result[f.name] = scalar(f.type, c, depth);
       else {
-        const auto n = f.count == -1 ? c.read<uint32_t>() : uint64_t(f.count);
+        const auto n = f.shape == Shape::sequence ? c.read<uint32_t>() : f.count;
         if (n > c.budget) throw std::length_error("Dynamic array limit reached");
         auto& a = result[f.name]; a = Json::Value(Json::arrayValue);
         for (size_t i = 0; i < n; ++i) a.append(scalar(f.type, c, depth));

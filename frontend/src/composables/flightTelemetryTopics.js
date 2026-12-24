@@ -1,3 +1,4 @@
+import { safeStorage } from '../utils/safeStorage.js'
 import { reactive, ref, watch } from 'vue'
 
 export const flightIndicators = [
@@ -7,14 +8,14 @@ export const flightIndicators = [
 
 const storageKey = key => `rvizweb.flightTelemetry.${key}`
 export const flightTopics = reactive(Object.fromEntries(flightIndicators.map(({ key }) => [
-  key, localStorage.getItem(storageKey(key)) || ''
+  key, safeStorage.getItem(storageKey(key)) || ''
 ])))
 
 for (const { key } of flightIndicators) {
-  watch(() => flightTopics[key], topic => localStorage.setItem(storageKey(key), topic || ''))
+  watch(() => flightTopics[key], topic => safeStorage.setItem(storageKey(key), topic || ''))
 }
 
 const voiceKey = 'rvizweb.flightTelemetry.voice'
-export const flightVoiceEnabled = ref(localStorage.getItem(voiceKey) === 'true')
-export const flightVoiceSupported = typeof window.Audio === 'function'
-watch(flightVoiceEnabled, enabled => localStorage.setItem(voiceKey, String(enabled)))
+export const flightVoiceEnabled = ref(safeStorage.getItem(voiceKey) === 'true')
+export const flightVoiceSupported = typeof globalThis.Audio === 'function'
+watch(flightVoiceEnabled, enabled => safeStorage.setItem(voiceKey, String(enabled)))

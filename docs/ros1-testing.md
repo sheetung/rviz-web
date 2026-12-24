@@ -6,15 +6,13 @@
 
 需要 C++17、CMake、Boost.System、JsonCpp 和 ROS1 开发包（roscpp、sensor_msgs、nav_msgs、geometry_msgs、tf2_msgs、visualization_msgs、topic_tools）。管理服务使用独立的 Python 3.10–3.12，不要求安装 rospy。不要在已经 source ROS2 的终端叠加 ROS1。
 
-在项目 .env 中设置：
+第一次执行 `./start.sh init ros1`，按设备情况修改生成的 `.env`：
 
 ```dotenv
-ROS_WS_URL=/ws/ros1
-ROS1_SETUP_PATHS="/opt/ros/noetic/setup.bash"
+ROS_SETUP_PATHS="/opt/ros/noetic/setup.bash"
 ROS_MASTER_URI=http://192.168.1.10:11311
 ROS_IP=192.168.1.100
-ROS1_AUTOSTART_MASTER=false
-APP_HOST=0.0.0.0
+WEB_ACCESS=lan
 ```
 
 替换为实际安装路径与网络地址。ROS_IP 是运行 RVizWeb 的机器地址；Master 和各节点必须双向可达，TCPROS 使用动态端口。
@@ -25,7 +23,7 @@ APP_HOST=0.0.0.0
 python3 scripts/check-deployment.py --url http://127.0.0.1:3000 --middleware ros1
 ```
 
-网页统一连接 `/ws/v2/ros`，C++ API 使用 `/api/v2/ros/*`；`ROS_WS_URL=/ws/ros1` 只用于启动环境选择。配置和视频继续使用管理服务，不提供 v1 切换。
+脚本从 setup 自动识别 ROS 1。网页与 ROS 2 共用 `/ws/v2/ros`，无需配置 WebSocket URL。默认禁止 ROS 发布。
 
 ## Master 与可选 Python 工具
 

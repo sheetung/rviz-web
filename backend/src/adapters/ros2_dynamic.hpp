@@ -16,14 +16,23 @@ class Ros2Dynamic {
     introspection_ = rclcpp::get_typesupport_library(type, "rosidl_typesupport_introspection_cpp");
     serialization_ = rclcpp::get_typesupport_library(type, "rosidl_typesupport_cpp");
     auto handle = rclcpp::get_typesupport_handle(type, "rosidl_typesupport_introspection_cpp", *introspection_);
+    if (!handle || !handle->data) throw std::invalid_argument("Missing introspection data");
     members_ = static_cast<const Members*>(handle->data);
     support_ = rclcpp::get_typesupport_handle(type, "rosidl_typesupport_cpp", *serialization_);
+    if (!support_ || !members_->init_function || !members_->fini_function)
+      throw std::invalid_argument("Incomplete ROS2 message support");
   }
   Json::Value decode(const rclcpp::SerializedMessage& wire) const {
     if (wire.size() > max_frame_bytes) throw std::length_error("Serialized message exceeds limit");
-    void* memory = ::operator new(members_->size_of_);
+    bool initialized = false;
+    const auto release = [this, &initialized](void* p) {
+      if (initialized) members_->fini_function(p);
+      ::operator delete(p);
+    };
+    std::unique_ptr<void, decltype(release)> owner(::operator new(members_->size_of_), release);
+    void* memory = owner.get();
     members_->init_function(memory, rosidl_runtime_cpp::MessageInitialization::ALL);
-    std::unique_ptr<void, std::function<void(void*)>> owner(memory, [this](void* p) { members_->fini_function(p); ::operator delete(p); });
+    initialized = true;
     if (rmw_deserialize(&wire.get_rcl_serialized_message(), support_, memory) != RMW_RET_OK)
       throw std::runtime_error("ROS2 deserialization failed");
     size_t budget = 1000000;
@@ -48,7 +57,9 @@ class Ros2Dynamic {
       case ROS_TYPE_INT64: return Json::Int64(*static_cast<const int64_t*>(p));
       case ROS_TYPE_STRING: return *static_cast<const std::string*>(p);
       case ROS_TYPE_WSTRING: return std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t>{}.to_bytes(*static_cast<const std::u16string*>(p));
-      case ROS_TYPE_MESSAGE: return object(static_cast<const Members*>(m.members_->data), p, depth + 1, budget);
+      case ROS_TYPE_MESSAGE:
+        if (!m.members_ || !m.members_->data) throw std::invalid_argument("Missing nested message support");
+        return object(static_cast<const Members*>(m.members_->data), p, depth + 1, budget);
       default: throw std::invalid_argument("Unsupported introspection field");
     }
   }
@@ -60,6 +71,7 @@ class Ros2Dynamic {
       const auto* field = static_cast<const uint8_t*>(p) + m.offset_;
       if (!m.is_array_) result[m.name_] = scalar(m, field, depth, budget);
       else {
+        if (!m.size_function) throw std::invalid_argument("Missing array size accessor");
         const size_t n = m.size_function(field);
         if (n > budget) throw std::length_error("Dynamic array limit reached");
         auto& array = result[m.name_]; array = Json::Value(Json::arrayValue);
@@ -67,7 +79,12 @@ class Ros2Dynamic {
           // vector<bool> has no addressable elements; introspection fetch copies it.
           if (m.type_id_ == rosidl_typesupport_introspection_cpp::ROS_TYPE_BOOLEAN && m.fetch_function) {
             bool value; m.fetch_function(field, j, &value); --budget; array.append(value);
-          } else array.append(scalar(m, m.get_const_function(field, j), depth, budget));
+          } else {
+            if (!m.get_const_function) throw std::invalid_argument("Missing array element accessor");
+            const auto* element = m.get_const_function(field, j);
+            if (!element) throw std::invalid_argument("Missing array element");
+            array.append(scalar(m, element, depth, budget));
+          }
         }
       }
     }

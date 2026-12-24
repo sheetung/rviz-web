@@ -1,9 +1,22 @@
 #include "rvizweb/protocol.hpp"
+#include <cstdlib>
 #include <iostream>
 #include <stdexcept>
 using namespace rvizweb;
 void check(bool ok, const char* text) { if (!ok) throw std::runtime_error(text); }
 int main() {
+  for (const auto* list : {"", " , \t,"}) {
+    setenv("ROS_PUBLISH_TOPIC_ALLOWLIST", list, 1);
+    const auto caps = capabilities("ros2");
+    check(caps["read_only"].asBool() && caps["publish_types"].empty(), "empty allowlist is read-only");
+    check(caps["max_publishers"].asInt() == 0, "no publishers when read-only");
+    for (const auto& method : caps["methods"])
+      check(method != "topics.publish" && method != "topics.advertise", "read-only methods");
+  }
+  setenv("ROS_PUBLISH_TOPIC_ALLOWLIST", "/goal_pose", 1);
+  check(!capabilities("ros2")["read_only"].asBool(), "nonempty publish allowlist");
+  unsetenv("ROS_PUBLISH_TOPIC_ALLOWLIST");
+  check(capabilities("ros1")["read_only"].asBool(), "unconfigured backend defaults to read-only");
   Json::Value metadata; metadata["topic"] = "/points";
   metadata["msg"]["fields"][0]["name"] = "intensity";
   const std::vector<uint8_t> data{0, 255, 128, 1, 2};

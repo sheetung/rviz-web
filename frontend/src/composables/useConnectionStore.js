@@ -23,13 +23,10 @@ export const useConnectionStore = defineStore('connection', () => {
   let intentionalDisconnect = false
   let socketGeneration = 0
   
-  // 默认经当前页面同源代理连接；仅在独立部署后端时设置公开 URL。
   const browserLocation = typeof window === 'undefined' ? null : window.location
   const capabilities = ref(null)
   const transport = createRosTransport()
-  const wsUrl = ref(backendSocketUrl(
-    browserLocation, import.meta.env?.VITE_ROS_V2_WS_URL
-  ))
+  const wsUrl = ref(backendSocketUrl(browserLocation))
   const reconnectAttempts = ref(0)
   const reconnectInterval = ref(3000)
   
@@ -151,11 +148,6 @@ export const useConnectionStore = defineStore('connection', () => {
         }
       }
       socket.onclose = event => {
-        if (event.code === 1008 && event.reason === 'middleware_mismatch') {
-          if (generation !== socketGeneration) return
-          intentionalDisconnect = true
-          connectionError.value = '所选 ROS 版本与后端不匹配，请检查 ROS_WS_URL'
-        }
         endSocket(socket, generation, `连接关闭 (${event.code})`)
       }
       socket.onerror = () => endSocket(socket, generation, '连接失败')
@@ -411,29 +403,18 @@ export const useConnectionStore = defineStore('connection', () => {
   // 处理主题消息
   const handleTopicMessage = (topic, message) => {
     const handlers = messageHandlers.value.get(topic)
-
-    // 减少详细日志输出，只保留关键信息
-    debugLog(`[ConnectionStore] 🎯 处理主题消息: ${topic}`)
-
-    if (handlers && handlers.size > 0) {
-      let handlerIndex = 0
-      handlers.forEach(handler => {
-        try {
-          handlerIndex++
-          handler(message)
-          // 只在出错时输出详细信息
-        } catch (error) {
-          console.error(`[ConnectionStore] - ❌ 处理器 #${handlerIndex} 执行失败:`, error)
-          console.error(`[ConnectionStore] - 消息内容:`, message)
-        }
-      })
-    } else {
-      console.warn(`[ConnectionStore] ⚠️ 主题 ${topic} 没有注册处理器`)
-      console.warn(`[ConnectionStore] - 所有已注册的处理器:`)
-      messageHandlers.value.forEach((handlerSet, handlerTopic) => {
-        console.warn(`  - ${handlerTopic}: ${handlerSet.size} handlers`)
-      })
-    }
+    // Frames already in transit may arrive during unsubscribe. Never deliver
+    // them to a replacement subscription, even when the topic name is reused.
+    if (!handlers?.size) return
+    const stream = confirmedSubscriptions.get(topic) ?? subscriptionRequests.get(topic)?.subscribing
+    if (!stream || stream !== desiredSubscriptions.value.get(topic)) return
+    handlers.forEach(handler => {
+      try {
+        handler(message)
+      } catch (error) {
+        console.error(`[ConnectionStore] 处理话题 ${topic} 失败:`, error)
+      }
+    })
   }
   
   // 清理待处理请求（连接关闭时）
@@ -463,6 +444,8 @@ export const useConnectionStore = defineStore('connection', () => {
           confirmedSubscriptions.delete(topic)
           subscribedTopics.value.delete(topic)
         } else if (desired) {
+          // Cached snapshots can be delivered before the subscribe response.
+          token.subscribing = desired
           const result = await sendApiRequest('subscribe', { topic, type: desired.messageType, ...desired.options })
           if (generation !== socketGeneration) return
           if (!result?.success) throw new Error(`订阅 ${topic} 未被后端确认`)

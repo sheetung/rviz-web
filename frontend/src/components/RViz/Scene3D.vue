@@ -30,7 +30,7 @@
 </template>
 
 <script>
-import { ref, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { createNavigationPointer } from '../../utils/navigationPointer'
 import { shouldUseNonTypingSelect } from '../../utils/inputCapabilities'
 import { shouldHandleSceneShortcut } from '../../utils/sceneShortcuts'
@@ -68,6 +68,9 @@ export default {
     
     // Three.js 核心对象
     let scene = null
+    const sceneReady = ref(false)
+    let disposed = false
+    let initRetry = null
     let camera = null
     let perspectiveCamera = null
     let orthographicCamera = null
@@ -317,6 +320,10 @@ export default {
       pointCloudWorker?.terminate()
       pointCloudWorker = null
       pointCloudDecodesInFlight.forEach(({ message }, topic) => {
+        // A transferred buffer is detached. Only retry frames still owned here.
+        const data = message?.data
+        const buffer = ArrayBuffer.isView(data) ? data.buffer : data
+        if (buffer instanceof ArrayBuffer && !buffer.byteLength) return
         if (!pendingPointClouds.has(topic)) pendingPointClouds.set(topic, message)
       })
       pointCloudDecodesInFlight.clear()
@@ -628,7 +635,7 @@ export default {
           alpha: true
         })
         renderer.setSize(containerRef.value.clientWidth, containerRef.value.clientHeight)
-        renderer.setPixelRatio(window.devicePixelRatio)
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
         renderer.shadowMap.enabled = true
         renderer.shadowMap.type = THREE.PCFSoftShadowMap
         containerRef.value.appendChild(renderer.domElement)
@@ -642,6 +649,7 @@ export default {
         
         // 创建轨道控制器
         const { OrbitControls } = await import('three/examples/jsm/controls/OrbitControls.js')
+        if (disposed) return
         controls = new OrbitControls(camera, renderer.domElement)
         controls.enableDamping = true
         controls.dampingFactor = 0.05
@@ -1508,6 +1516,16 @@ export default {
       }
     }
     
+    const scheduleDataCheck = subscription => {
+      clearTimeout(subscription.checkTimer)
+      if (!connectionStore.isConnected || subscription.messageCount) return
+      subscription.checkTimer = setTimeout(() => {
+        if (!subscription.messageCount && connectionStore.isConnected) {
+          systemMessage.warning(`主题 ${subscription.topicName} 可能没有数据发布，请检查ROS系统`)
+        }
+      }, 5000)
+    }
+
     // ROS主题订阅方法
     const subscribeToRosTopic = (topicName, messageType) => {
       // debugLog(`[Scene3D] 订阅ROS主题: ${topicName}, 类型: ${messageType}`)
@@ -1568,17 +1586,7 @@ export default {
           rosSubscriptions.set(topicName, subscriptionInfo)
           // debugLog(`[Scene3D] ✅ 成功订阅主题: ${topicName}, 当前订阅数: ${rosSubscriptions.size}`)
           
-          // 设置定时检查，确认是否收到数据
-          setTimeout(() => {
-            const sub = rosSubscriptions.get(topicName)
-            if (sub && sub.messageCount === 0) {
-              console.warn(`[Scene3D] ⚠️ 主题 ${topicName} 在 5 秒内没有收到任何消息`)
-              systemMessage.warning(`主题 ${topicName} 可能没有数据发布，请检查ROS系统`)
-            } else if (sub) {
-              // debugLog(`[Scene3D] ✅ 主题 ${topicName} 正常，已收到 ${sub.messageCount} 条消息`)
-            }
-          }, 5000)
-          
+          scheduleDataCheck(subscriptionInfo)
           return true
         } else {
           console.error(`[Scene3D] ❌ rosClient.subscribe返回null/false`)
@@ -1596,6 +1604,8 @@ export default {
     // 取消ROS主题订阅
     const unsubscribeFromRosTopic = (topicName) => {
       const subscription = rosSubscriptions.get(topicName)
+      clearTimeout(subscription?.checkTimer)
+      positionCommandPaths.delete(topicName)
       latestDisplayMessages.delete(topicName)
       pendingPointClouds.delete(topicName)
       pointCloudDecodesInFlight.delete(topicName)
@@ -1625,7 +1635,7 @@ export default {
       defaultVisualizationTopics.forEach(({ topic, type }) => {
         subscribeToRosTopic(topic, type)
       })
-      systemMessage.success('已加载 RViz 默认显示配置')
+      if (defaultVisualizationTopics.length) systemMessage.success('已加载 RViz 默认显示配置')
     }
 
     const subscribeToTfTopics = () => {
@@ -1853,24 +1863,7 @@ export default {
         if (selectedObject === object) clearSelection()
         // debugLog(`[Scene3D] 清除可视化对象: ${topic}`)
 
-        // 递归清理对象和其子对象
-        const cleanupObject = (obj) => {
-          if (obj.geometry) {
-            obj.geometry.dispose()
-          }
-          if (obj.material) {
-            if (Array.isArray(obj.material)) {
-              obj.material.forEach(mat => mat.dispose())
-            } else {
-              obj.material.dispose()
-            }
-          }
-          if (obj.children) {
-            obj.children.forEach(child => cleanupObject(child))
-          }
-        }
-
-        cleanupObject(object)
+        disposeSceneObject(object)
         scene.remove(object)
         visualizationObjects.delete(topic)
 
@@ -1881,19 +1874,7 @@ export default {
       const linesObject = visualizationObjects.get(topic + '_lines')
       if (linesObject) {
         // debugLog(`[Scene3D] 清除激光连线对象: ${topic}_lines`)
-        const cleanupObject = (obj) => {
-          if (obj.geometry) {
-            obj.geometry.dispose()
-          }
-          if (obj.material) {
-            if (Array.isArray(obj.material)) {
-              obj.material.forEach(mat => mat.dispose())
-            } else {
-              obj.material.dispose()
-            }
-          }
-        }
-        cleanupObject(linesObject)
+        disposeSceneObject(linesObject)
         scene.remove(linesObject)
         visualizationObjects.delete(topic + '_lines')
       }
@@ -1916,7 +1897,7 @@ export default {
         }
       })
 
-      // 清理轨迹点
+      positionCommandPaths.clear()
       trajectoryPoints = []
 
       // debugLog(`[Scene3D] 已清除可视化对象，保留 ${preservedTopics.size} 个地图对象`)
@@ -2828,17 +2809,19 @@ export default {
       return object
     }
 
-    const disposeMarkerObject = (object) => {
-      object.traverse?.(child => {
-        child.geometry?.dispose?.()
-        const materials = Array.isArray(child.material)
-          ? child.material
-          : [child.material]
-        materials.filter(Boolean).forEach(material => {
-          material.map?.dispose?.()
-          material.dispose?.()
-        })
+    const disposeSceneObject = object => {
+      const resources = new Set()
+      object.traverse(child => {
+        if (child.geometry) resources.add(child.geometry)
+        if (child.shadow) resources.add(child.shadow)
+        const materials = Array.isArray(child.material) ? child.material : [child.material]
+        for (const material of materials) {
+          if (!material) continue
+          if (material.map) resources.add(material.map)
+          resources.add(material)
+        }
       })
+      resources.forEach(resource => resource.dispose?.())
     }
 
     const markerKey = (message) => `${message.ns || ''}:${message.id ?? 0}`
@@ -2847,7 +2830,7 @@ export default {
     const clearMarkerGroup = (topic, group) => {
       group.children.slice().forEach(child => {
         group.remove(child)
-        disposeMarkerObject(child)
+        disposeSceneObject(child)
       })
       const prefix = `${topic}\u0000`
       markerLifetimeTimers.forEach((timer, key) => {
@@ -2892,7 +2875,7 @@ export default {
       const existing = group.children.find(child => child.userData?.markerKey === key)
       if (existing) {
         group.remove(existing)
-        disposeMarkerObject(existing)
+        disposeSceneObject(existing)
       }
       if (markerLifetimeTimers.has(timerKey)) {
         clearTimeout(markerLifetimeTimers.get(timerKey))
@@ -2925,7 +2908,7 @@ export default {
         markerLifetimeTimers.set(timerKey, setTimeout(() => {
           if (object.parent === group) {
             group.remove(object)
-            disposeMarkerObject(object)
+            disposeSceneObject(object)
           }
           markerLifetimeTimers.delete(timerKey)
         }, lifetimeMs))
@@ -3207,54 +3190,32 @@ export default {
     }
 
     // 生命周期
-    onMounted(async () => {
-      debugLog('Scene3D component mounted')
-      await nextTick()
-
-      if (containerRef.value) {
-        debugLog('Container found, initializing scene...')
-        debugLog('Container size:', containerRef.value.clientWidth, 'x', containerRef.value.clientHeight)
-
-        // 确保容器有尺寸后再初始化
-        if (containerRef.value.clientWidth > 0 && containerRef.value.clientHeight > 0) {
-          await initScene()
-        } else {
-          debugLog('Container has no size, retrying in 100ms')
-          setTimeout(async () => {
-            if (containerRef.value && containerRef.value.clientWidth > 0) {
-              await initScene()
-            }
-          }, 100)
-        }
-      } else {
-        console.error('Container not found!')
-      }
-
-      // 检查ROS连接状态并启动验证
-      if (rosClient.isConnected) {
-        debugLog('[Scene3D] ROS已连接，启动消息验证')
-        subscribeToDefaultVisualizationTopics()
-        subscribeToTfTopics()
-      } else {
-        debugLog('[Scene3D] ROS未连接，等待连接后启动验证')
-        // 定期检查连接状态
-        const connectionCheckInterval = setInterval(() => {
-          if (rosClient.isConnected) {
-            debugLog('[Scene3D] ROS连接成功，启动消息验证')
-            subscribeToDefaultVisualizationTopics()
-            subscribeToTfTopics()
-            clearInterval(connectionCheckInterval)
-          }
-        }, 1000)
-
-        // 1分钟后停止检查
-        setTimeout(() => {
-          clearInterval(connectionCheckInterval)
-        }, 60000)
-      }
+    watch([sceneReady, () => connectionStore.isConnected], ([ready, connected]) => {
+      if (!ready) return
+      rosSubscriptions.forEach(scheduleDataCheck)
+      if (!connected) return
+      subscribeToDefaultVisualizationTopics()
+      subscribeToTfTopics()
     })
-    
+
+    onMounted(async () => {
+      await nextTick()
+      if (disposed || !containerRef.value) return
+      const initialize = async () => {
+        if (disposed || !containerRef.value) return
+        await initScene()
+        if (!disposed && renderer && controls) sceneReady.value = true
+      }
+      if (containerRef.value.clientWidth && containerRef.value.clientHeight) await initialize()
+      else initRetry = setTimeout(initialize, 100)
+    })
+
     onUnmounted(() => {
+      disposed = true
+      clearTimeout(initRetry)
+      markerLifetimeTimers.forEach(timer => clearTimeout(timer))
+      markerLifetimeTimers.clear()
+      positionCommandPaths.clear()
       navigationPointer.cancel()
       if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop()
       releaseRecordingStream()
@@ -3277,38 +3238,20 @@ export default {
       containerResizeObserver = null
       clearSelection()
       
-      // 清理所有ROS订阅
-      rosSubscriptions.forEach((subscription, topicName) => {
-        try {
-          rosClient.unsubscribe(subscription)
-          // debugLog(`清理ROS订阅: ${topicName}`)
-        } catch (error) {
-          console.error(`清理ROS订阅失败: ${topicName}`, error)
-        }
-      })
+      // useRosClient releases the handlers when the component scope stops.
+      rosSubscriptions.forEach(subscription => clearTimeout(subscription.checkTimer))
       rosSubscriptions.clear()
-      
+      latestDisplayMessages.clear()
       if (controls) {
         controls.dispose()
       }
       
-      if (renderer) {
-        renderer.dispose()
+      if (scene) {
+        disposeSceneObject(scene)
+        scene.clear()
       }
-      
-      // 清理几何体和材质
-      visualizationObjects.forEach(object => {
-        if (object.geometry) {
-          object.geometry.dispose()
-        }
-        if (object.material) {
-          if (Array.isArray(object.material)) {
-            object.material.forEach(material => material.dispose())
-          } else {
-            object.material.dispose()
-          }
-        }
-      })
+      visualizationObjects.clear()
+      renderer?.dispose()
     })
 
     // 新增控制方法

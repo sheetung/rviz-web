@@ -29,7 +29,7 @@ struct Subscription {
 
 bool topic_allowed(const std::string& topic, bool publishing = false) {
   const char* setting = std::getenv(publishing ? "ROS_PUBLISH_TOPIC_ALLOWLIST" : "ROS_SUBSCRIBE_TOPIC_ALLOWLIST");
-  std::istringstream patterns(setting ? setting : publishing ? "/goal_pose,/initialpose,/cmd_vel" : "*");
+  std::istringstream patterns(setting ? setting : publishing ? "" : "*");
   std::string pattern;
   while (std::getline(patterns, pattern, ',')) {
     const auto first = pattern.find_first_not_of(" \t");
@@ -77,10 +77,24 @@ class Session : public std::enable_shared_from_this<Session> {
     beast::get_lowest_layer(socket_).socket().close(ignored);
   }
   bool allowed_origin(const http::request<http::string_body>& request) {
+    if (request.count(http::field::host) != 1 || request.count(http::field::origin) > 1) return false;
     const auto origin = request[http::field::origin].to_string();
     const auto host = request[http::field::host].to_string();
-    return origin.empty() || origin == "http://" + host || origin == "https://" + host ||
-      std::find(origins_.begin(), origins_.end(), origin) != origins_.end();
+    const auto allowed = [&](const std::string& value) {
+      return std::find(origins_.begin(), origins_.end(), value) != origins_.end();
+    };
+    // The Vite proxy preserves the browser's Host (including its frontend
+    // port). Never infer trust in an arbitrary DNS name from Host == Origin.
+    static const std::regex authority(R"((\[[0-9A-Fa-f:]+\]|[A-Za-z0-9.-]+)(:[0-9]{1,5})?)");
+    std::smatch match;
+    if (!std::regex_match(host, match, authority)) return false;
+    auto name = match[1].str();
+    if (name.front() == '[') name = name.substr(1, name.size() - 2);
+    beast::error_code error;
+    net::ip::make_address(name, error);
+    const auto http_host = "http://" + host, https_host = "https://" + host;
+    if (error && name != "localhost" && !allowed(http_host) && !allowed(https_host)) return false;
+    return origin.empty() || origin == http_host || origin == https_host || allowed(origin);
   }
   void respond(http::status status, const Json::Value& body) {
     auto response = std::make_shared<http::response<http::string_body>>(status, 11);
@@ -186,6 +200,7 @@ class Session : public std::enable_shared_from_this<Session> {
       else if (method == "capabilities") result = capabilities(adapter_->middleware());
       else if (method == "topics.list") result["topics"] = adapter_->topics();
       else if (method == "topics.advertise" || method == "topics.unadvertise" || method == "topics.publish") {
+        if (!publishing_enabled()) return reject(response, "read_only", "Publishing is disabled");
         return control_request(request, response);
       }
       else if (method == "streams.stats") {
@@ -203,9 +218,9 @@ class Session : public std::enable_shared_from_this<Session> {
       else if (method == "topics.subscribe" || method == "topics.unsubscribe") {
         if (!params["topic"].isString()) throw std::invalid_argument("topic must be a string");
         const auto topic = params["topic"].asString();
-        if (topic.empty() || topic.front() != '/' || topic.size() > 256 ||
-            topic.find_first_not_of("/abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") != std::string::npos)
-          throw std::invalid_argument("topic must be an absolute ROS topic name");
+        static const std::regex topic_name("(/[A-Za-z_][A-Za-z0-9_]*)+");
+        if (topic.size() > 256 || !std::regex_match(topic, topic_name))
+          throw std::invalid_argument("topic must be a canonical absolute ROS topic name");
         if (method == "topics.unsubscribe") {
           auto found = subscriptions_.find(topic);
           if (found != subscriptions_.end()) {
@@ -392,8 +407,11 @@ class Session : public std::enable_shared_from_this<Session> {
     if (!writing_) return;
     socket_.binary(writing_->binary);
     write_timer_.expires_after(std::chrono::seconds(2));
-    write_timer_.async_wait([weak = weak_from_this()](beast::error_code error) {
-      if (!error) if (auto self = weak.lock()) self->stop();
+    const auto generation = ++write_generation_;
+    write_timer_.async_wait([weak = weak_from_this(), generation](beast::error_code error) {
+      if (error) return;
+      auto self = weak.lock();
+      if (self && self->writing_ && self->write_generation_ == generation) self->stop();
     });
     socket_.async_write(net::buffer(writing_->bytes),
       [self = shared_from_this()](beast::error_code error, std::size_t) {
@@ -413,6 +431,7 @@ class Session : public std::enable_shared_from_this<Session> {
   std::vector<std::string> origins_;
   std::shared_ptr<std::atomic_uint> clients_;
   net::steady_timer write_timer_;
+  uint64_t write_generation_ = 0;
   http::request_parser<http::string_body> parser_;
   beast::flat_buffer input_;
   Outbox outbox_;
@@ -433,7 +452,7 @@ class Listener : public std::enable_shared_from_this<Listener> {
  public:
   Listener(net::io_context& io, std::shared_ptr<RosAdapter> adapter, const tcp::endpoint& endpoint,
            std::vector<std::string> origins)
-    : acceptor_(io), adapter_(std::move(adapter)), origins_(std::move(origins)), clients_(std::make_shared<std::atomic_uint>(0)) {
+    : acceptor_(io), retry_(io), adapter_(std::move(adapter)), origins_(std::move(origins)), clients_(std::make_shared<std::atomic_uint>(0)) {
     acceptor_.open(endpoint.protocol());
     acceptor_.set_option(net::socket_base::reuse_address(true));
     acceptor_.bind(endpoint);
@@ -441,13 +460,22 @@ class Listener : public std::enable_shared_from_this<Listener> {
   }
   void accept() {
     acceptor_.async_accept([self = shared_from_this()](beast::error_code error, tcp::socket socket) {
-      if (!error && self->clients_->load() < 16)
+      if (!self->acceptor_.is_open() || error == net::error::operation_aborted) return;
+      if (error) {
+        self->retry_.expires_after(std::chrono::milliseconds(100));
+        self->retry_.async_wait([self](beast::error_code ec) {
+          if (!ec && self->acceptor_.is_open()) self->accept();
+        });
+        return;
+      }
+      if (self->clients_->load() < 16)
         std::make_shared<Session>(std::move(socket), self->adapter_, self->origins_, self->clients_)->start();
-      if (self->acceptor_.is_open()) self->accept();
+      self->accept();
     });
   }
  private:
   tcp::acceptor acceptor_;
+  net::steady_timer retry_;
   std::shared_ptr<RosAdapter> adapter_;
   std::vector<std::string> origins_;
   std::shared_ptr<std::atomic_uint> clients_;

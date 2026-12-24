@@ -321,25 +321,33 @@ export default {
         }
       }, 1000)
 
+      let reader
       try {
         const response = await fetch(props.streamUrl, {
           signal: controller.signal,
           cache: 'no-store',
           credentials: 'same-origin'
         })
+        if (token !== streamToken || controller.signal.aborted) return
         if (!response.ok || !response.body) {
           throw new Error(`视频流请求失败 (${response.status})`)
         }
 
-        const reader = response.body.getReader()
+        reader = response.body.getReader()
         while (token === streamToken) {
           const { done, value } = await reader.read()
+          if (token !== streamToken || controller.signal.aborted) return
           if (done) throw new Error('视频流连接已结束')
           parser.push(value)
         }
       } catch (error) {
         if (token !== streamToken || controller.signal.aborted) return
         scheduleStreamRestart(error)
+      } finally {
+        if (reader) {
+          await reader.cancel().catch(() => {})
+          reader.releaseLock()
+        }
       }
     }
 
@@ -387,7 +395,9 @@ export default {
     }
 
     onMounted(async () => {
+      const token = streamToken
       await nextTick()
+      if (token !== streamToken || !overlayRef.value) return
       applyConfiguredLayout(props.layoutConfig)
       const parent = overlayRef.value?.parentElement
       if (parent && typeof ResizeObserver !== 'undefined') {

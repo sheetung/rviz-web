@@ -28,7 +28,7 @@ _storage_lock = threading.Lock()
 
 
 class StrictConfigModel(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
 
 class Vector3Config(StrictConfigModel):
@@ -331,8 +331,10 @@ def _read_validated_with_repairs(path: Path) -> tuple[StoredConfig, List[str]]:
         content = path.read_text(encoding="utf-8")
     except HTTPException:
         raise
-    except OSError as exc:
+    except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail="配置文件不存在") from exc
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail="读取配置失败") from exc
     try:
         raw_document = json.loads(content)
         repaired_document, repairs = _repair_stored_document(raw_document, path.name)
@@ -365,7 +367,7 @@ def _write_atomic(path: Path, encoded: bytes) -> None:
     except OSError as exc:
         if temp_path is not None:
             temp_path.unlink(missing_ok=True)
-        raise HTTPException(status_code=500, detail=f"保存配置失败: {exc}") from exc
+        raise HTTPException(status_code=500, detail="保存配置失败") from exc
 
 
 def _modified_at(path: Path) -> datetime:
@@ -406,7 +408,7 @@ def _create_backup(path: Path) -> None:
 
 
 @router.get("/configs", response_model=List[str])
-async def list_configs() -> List[str]:
+def list_configs() -> List[str]:
     with _storage_lock:
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
         return sorted(
@@ -417,7 +419,7 @@ async def list_configs() -> List[str]:
 
 
 @router.get("/configs/{name}", response_model=ConfigResponse)
-async def get_config(name: str) -> ConfigResponse:
+def get_config(name: str) -> ConfigResponse:
     with _storage_lock:
         path = _config_path(name)
         if not path.exists():
@@ -438,7 +440,7 @@ async def get_config(name: str) -> ConfigResponse:
     "/configs/{name}",
     response_model=ConfigSaveResult,
 )
-async def save_config(name: str, payload: ConfigPayload) -> ConfigSaveResult:
+def save_config(name: str, payload: ConfigPayload) -> ConfigSaveResult:
     with _storage_lock:
         path = _config_path(name)
         raw_document, _ = _repair_stored_document(
@@ -468,7 +470,7 @@ async def save_config(name: str, payload: ConfigPayload) -> ConfigSaveResult:
 @router.delete(
     "/configs/{name}",
 )
-async def delete_config(name: str) -> Dict[str, str]:
+def delete_config(name: str) -> Dict[str, str]:
     with _storage_lock:
         path = _config_path(name)
         if not path.exists():

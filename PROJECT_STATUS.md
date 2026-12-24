@@ -9,17 +9,13 @@
 
 ## 总体结论
 
-当前工程可作为 ROS2 浏览器可视化与调试工具使用。默认仅监听回环地址；应用层
-不提供登录鉴权，同时保留 WebSocket Origin 校验和 ROS 发布白名单。局域网部署
-应通过绑定地址、防火墙或 VPN 限制访问范围，不能直接暴露到公网。
+当前支持 ROS 1 / ROS 2 原生后端。网页默认允许本机及可信局域网，内部服务仅监听回环地址。没有用户鉴权，ROS 发布默认关闭。
 
 当前版本完成了高频点云链路的主要性能改造：后端紧凑 XYZ 字段并通过二进制帧
 发送，慢客户端只保留最新点云帧；前端使用 Worker 解码、复用 GPU 缓冲区，并允许
 每个 Display 独立选择稀疏显示。完整模式仍保留全部点，稀疏模式不改变网络载荷。
 
-当前最可靠的运行方式是 `./start.sh sync` 后执行 `./start.sh local`。Dockerfile
-已按 Node 22、uv 锁文件与 Nginx 同源代理重写，并提供 Compose host 网络部署；
-DDS 容器网络仍需要在目标设备上集成验证。
+使用 `./start.sh init` 选择设备配置，核对 `.env` 后执行 `./start.sh sync`，再运行 `./start.sh`。
 
 后端已开始按多 ROS 版本方向整理边界：FastAPI 入口依赖 `RosService` 应用契约，
 当前 rclpy 实现明确为 `Ros2Adapter`；消息类型在系统内部统一为
@@ -30,14 +26,12 @@ Gateway 和公共应用层不依赖具体 ROS 版本；专用代码分别集中�
 
 ### 启动与配置
 
-- `start.sh` 支持 `install`、`sync`、`local`、`dev`、`help`；默认 `local` 使用构建后的静态资源，`dev` 才启用热更新。
+- `start.sh` 支持 `init`、`install`、`sync`、`local`、`dev`、`help`；`dev` 仅本机热更新。
 - 缺少 uv 时可通过官方安装脚本自动安装。
 - 后端使用 uv 锁定依赖，前端使用 `npm ci`。
-- 启动时以非执行方式解析 `.env`，文件由安装脚本收紧为 `0600`。
-- 前后端默认绑定 `127.0.0.1`；应用层不提供登录鉴权，公网部署必须由 VPN、
-  防火墙或可信反向代理提供访问控制。
-- 浏览器 WebSocket 可通过完整的 `ROS_WS_URL` 配置；默认 `/ws/ros2`，可改为 `/ws/ros1`；留空时使用同源 `/ws`。
-- 支持通过 `RVIZWEB_CONFIG` 选择启动配置，默认使用 `default.rvizweb`。
+- 初始化生成权限为 `0600` 的 `.env`，安装和启动共用非执行解析器。模板为 `config/ros1.env` 和 `config/ros2.env`。
+- 网页入口由 `WEB_ACCESS` 和 `WEB_PORT` 控制，WebSocket 固定走同源 `/ws/v2/ros`。
+- 优先恢复上次使用的工作区，`RVIZWEB_CONFIG` 指定回退文件。
 - 前后端健康检查和退出时进程清理已集成到启动脚本；日志默认关闭，启用后每次启动创建一个按时间命名的目录，分别记录启动脚本、后端和前端输出。
 - `/docs` 使用仓库内 Swagger UI 5.9.0 资源，不依赖浏览器访问外部 CDN；`/redoc` 保持关闭。
 - 前端已升级到 Vite 8、Axios 1.18、Vue 3.5 和 Element Plus 2.14；当前 `npm audit` 为 0 项漏洞。
@@ -46,9 +40,7 @@ Gateway 和公共应用层不依赖具体 ROS 版本；专用代码分别集中�
 
 ### ROS2 与通信
 
-- 后端使用 rclpy 直接访问 ROS2 图。
-- FastAPI/API 层通过 `RosService` 契约访问当前 ROS 实现，不再直接依赖具体 ROS2 类。
-- 当前具体实现命名为 `Ros2Adapter`，并显式声明 `middleware="ros2"`。
+- 通过 C++ rclcpp 适配器访问 ROS 2，管理服务负责配置、视频和系统信息。
 - ROS 消息类型在入口、图发现和发布/订阅路径统一规范为 `package/msg/Type`；
   ROS1 的 `package/Type` 输入可转换，但不会作为内部状态继续传播。
 - 消息转换器只依赖系统设置，不再反向持有整个 ROS2 服务。
@@ -156,8 +148,7 @@ Gateway 和公共应用层不依赖具体 ROS 版本；专用代码分别集中�
 
 ### ROS2 发行版与工作空间差异
 
-`.env.example` 默认加载 ROS2 Humble。其他发行版或工作空间应通过
-`ROS1_SETUP_PATHS` / `ROS2_SETUP_PATHS` 配置，无需修改启动脚本。
+ROS 2 模板默认使用 Humble，其他发行版和工作空间按实际情况修改 `.env` 的 `ROS_SETUP_PATHS`。
 
 ### TF 时间语义仍有边界
 
@@ -202,7 +193,7 @@ uv run python -m compileall -q app
 
 ### P1：ROS1 部署验收（核心适配已实现）
 
-- 已实现适配器与环境、WS/HTTP 版本选择，`.env` 统一使用 `ROS1_SETUP_PATHS` / `ROS2_SETUP_PATHS`。
+- 两份模板共用 `ROS_SETUP_PATHS`，由 setup 脚本提供 ROS 版本，网页入口不区分 ROS 版本。
 - 原生 ROS1 集成、原始 bag 120 帧加速输入及 ROS2 点云回归已通过。
 - 已提供 Ubuntu 22.04 ROS1 容器方案；Docker 构建、局域网互通和长时间稳定性尚未验证。
 - 按 [ROS1 测试指南](docs/ros1-testing.md) 验收；不要直接用 Noetic 的 Python 3.8 创建本项目后端环境。

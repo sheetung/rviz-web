@@ -1,8 +1,5 @@
 import { decodePointCloudBinaryFrame } from '../utils/pointCloudBinary.js'
-import { createWebSocketUrl } from '../utils/websocketUrl.js'
-
-export const backendSocketUrl = (location, explicitUrl = '') =>
-  createWebSocketUrl(location, explicitUrl || '/ws/v2/ros')
+export { createWebSocketUrl as backendSocketUrl } from '../utils/websocketUrl.js'
 
 const methods = {
   ping: 'ping',

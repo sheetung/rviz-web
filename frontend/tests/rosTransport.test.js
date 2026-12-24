@@ -2,10 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { backendSocketUrl, createRosTransport } from '../src/services/rosTransport.js'
 
-test('native connection uses the same-origin endpoint or explicit public URL', () => {
+test('native connection follows the HTTPS page', () => {
   const location = { protocol: 'https:', host: 'robot.local' }
   assert.equal(backendSocketUrl(location), 'wss://robot.local/ws/v2/ros')
-  assert.equal(backendSocketUrl(location, '/native/ws/v2/ros'), 'wss://robot.local/native/ws/v2/ros')
 })
 
 test('v2 maps requests and confirmations without changing component contracts', () => {

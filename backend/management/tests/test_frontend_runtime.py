@@ -28,6 +28,8 @@ class FrontendRuntimeTests(unittest.TestCase):
                     version = '6.0.0'
                 script = binaries / command
                 script.write_text(f'#!/bin/sh\necho {version}\n')
+                if mode == 'missing-libc' and command == 'node':
+                    script.write_text('#!/bin/sh\necho "GLIBC_2.28 not found" >&2\nexit 1\n')
                 script.chmod(0o755)
             archive = fixture / f'{name}.tar.xz'
             with tarfile.open(archive, 'w:xz') as tar:
@@ -78,10 +80,16 @@ cp "$PROJECT_ROOT/fixture/${url##*/}" "$output"
             else:
                 self.assertNotEqual(result.returncode, 0)
                 self.assertFalse((root / f'.cache/node-v{node}').exists())
+                self.assertNotIn('in .env', result.stderr)
+                if mode == 'missing-libc':
+                    self.assertIn('GLIBC_2.28 not found', result.stderr)
+                    self.assertIn('cannot run', result.stderr)
+                if mode == 'wrong-version':
+                    self.assertIn('6.0.0', result.stderr)
             self.assertEqual(list((root / '.cache').glob('node-install.*')), [])
 
     def test_installer(self):
-        for mode in ['success', 'fallback', 'download-failure', 'bad-checksum', 'wrong-version']:
+        for mode in ['success', 'fallback', 'download-failure', 'bad-checksum', 'wrong-version', 'missing-libc']:
             with self.subTest(mode=mode):
                 self.run_case(mode)
 

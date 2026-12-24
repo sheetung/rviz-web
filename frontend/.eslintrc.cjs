@@ -24,7 +24,7 @@ module.exports = {
   rules: {
     'no-case-declarations': 'off',
     'no-console': 'off',
-    'no-undef': 'off',
+    'no-undef': 'error',
     'no-useless-escape': 'off',
     'no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
     'prettier/prettier': 'off',

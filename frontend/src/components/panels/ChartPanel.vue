@@ -298,9 +298,9 @@
                 :stroke-width="2"
                 class="data-point-end"
                 :style="{ opacity: series.visible ? 1 : 0 }"
-                @mouseenter="showTooltip($event, point, series)"
-                @mouseleave="hideTooltip"
-              />
+              >
+                <title>{{ series.fieldPath }}: {{ point.value }}</title>
+              </circle>
             </g>
           </g>
 
@@ -334,13 +334,13 @@
 </template>
 
 <script>
-import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, markRaw, watch, nextTick } from 'vue'
+import { createChartSampler } from '../../utils/chartSampler'
 import { VideoPause, VideoPlay, Delete, Plus, Close, Search, ArrowRight, ArrowLeft, Refresh, View, Hide } from '@element-plus/icons-vue'
 import { useRosClient } from '../../composables/useRosClient'
 import { systemMessage } from '../../composables/useSystemMessage'
 import {
   formatYAxisTick,
-  extractChartFieldValue,
   getTopicFrequencyState,
   parseNumericMessageFields,
   supportsDynamicChartFields
@@ -361,7 +361,7 @@ export default {
     View,
     Hide
   },
-  setup() {
+  setup(props) {
     const rosClient = useRosClient()
     const chartContainer = ref(null)
     const chartReady = ref(false)
@@ -411,9 +411,7 @@ export default {
     
     // 频率检测和采样管理
     const topicFrequencies = ref(new Map()) // 存储每个topic的实际频率
-    const lastUpdateTime = ref(new Map()) // 存储每个topic的最后更新时间
-    const samplingCounters = ref(new Map()) // 存储每个topic的采样计数器
-
+    const sampler = createChartSampler()
     // 主题选择相关
     const topicSearchText = ref('')
     const expandedTopics = ref([])
@@ -486,16 +484,16 @@ export default {
       if (visibleDataSeries.value.length === 0) return []
 
       const viewRange = getViewRange()
-      const allValues = visibleDataSeries.value.flatMap(series =>
-        series.data
-          .filter(point => point.time >= viewRange.start && point.time <= viewRange.end)
-          .map(point => point.value)
-      )
-
-      if (allValues.length === 0) return []
-
-      const minVal = Math.min(...allValues)
-      const maxVal = Math.max(...allValues)
+      let minVal = Infinity
+      let maxVal = -Infinity
+      for (const series of visibleDataSeries.value) {
+        for (const point of series.data) {
+          if (point.time < viewRange.start || point.time > viewRange.end) continue
+          if (point.value < minVal) minVal = point.value
+          if (point.value > maxVal) maxVal = point.value
+        }
+      }
+      if (minVal === Infinity) return []
       const range = maxVal - minVal || 1
       const padding = range * 0.1
 
@@ -623,20 +621,16 @@ export default {
     }
 
     const clearChart = () => {
-      dataSeries.value.forEach(series => {
-        series.data = []
-      })
+      sampler.reset()
+      dataSeries.value.forEach(series => { series.data = markRaw([]) })
     }
-
     const onTimeWindowChange = (newWindow) => {
       console.log(`[ChartPanel] 时间窗口变化: ${timeWindow.value}s -> ${newWindow}s`)
       timeWindow.value = newWindow
       zoomLevel.value = 1
       panOffsetMs.value = 0
       
-      // 重置所有采样计数器，适应新的时间窗口
-      samplingCounters.value.clear()
-      
+      sampler.reset()
       // 清理数据以适应新的限制
       cleanupDataSeries()
       
@@ -1439,7 +1433,7 @@ export default {
         fieldPath: field.path,
         messageType: messageType,
         color: color,
-        data: [],
+        data: markRaw([]),
         visible: true,
         yAxisIndex: 0
       }
@@ -1466,6 +1460,8 @@ export default {
         if (!hasOtherSeries && subscriptions.has(series.topic)) {
           rosClient.unsubscribe(subscriptions.get(series.topic))
           subscriptions.delete(series.topic)
+          sampler.forget(series.topic)
+          topicFrequencies.value.delete(series.topic)
         }
 
         systemMessage.info(`已移除数据系列: ${series.name}`)
@@ -1486,111 +1482,25 @@ export default {
       stopFieldDiscovery(topicName)
 
       const subscription = rosClient.subscribe(topicName, messageType, (message) => {
+        if (!props.active || isPaused.value) return
         const timestamp = Date.now()
-        if (!isPaused.value) renderNow.value = timestamp
+        const sample = sampler.sample(topicName, message, timestamp, dataSeries.value, timeWindow.value, getMaxDataPoints())
+        if (!sample) return
+        if (sample.hz !== null) topicFrequencies.value.set(topicName, sample.hz)
+        renderNow.value = timestamp
         markTopicHasData(topicName)
-
         // 如果是未知类型且还没有解析过字段，尝试解析消息结构
         if (!parsedTopicFields.value.has(topicName) || isFieldsParsingOrEmpty(topicName)) {
           console.log(`[ChartPanel] 尝试解析未知类型topic: ${topicName}`)
           updateParsedTopicFields(topicName, message)
         }
 
-        // 为该主题的所有系列更新数据
-        dataSeries.value.forEach(series => {
-          if (series.topic === topicName) {
-            const value = extractFieldValue(message, series.fieldPath)
-            if (value !== null && value !== undefined) {
-              addDataPointToSeries(series.id, timestamp, value)
-            }
-          }
-        })
       })
 
       if (subscription) {
         subscriptions.set(topicName, subscription)
       } else {
         systemMessage.error(`订阅 ${topicName} 失败`)
-      }
-    }
-
-    const extractFieldValue = extractChartFieldValue
-
-    // 更新topic频率检测
-    const updateTopicFrequency = (topicName) => {
-      const now = Date.now()
-      const lastTime = lastUpdateTime.value.get(topicName)
-      
-      if (lastTime) {
-        const timeDiff = now - lastTime
-        if (timeDiff > 0) {
-          const currentFreq = 1000 / timeDiff // 转换为Hz
-          const existingFreq = topicFrequencies.value.get(topicName) || 0
-          
-          // 使用指数移动平均来平滑频率变化，避免频率抖动
-          const alpha = 0.3 // 平滑因子，越小越平滑
-          const smoothedFreq = existingFreq * (1 - alpha) + currentFreq * alpha
-          topicFrequencies.value.set(topicName, smoothedFreq)
-        }
-      }
-      
-      lastUpdateTime.value.set(topicName, now)
-    }
-
-    // 计算智能采样步长
-    const getSamplingStep = (topicName) => {
-      const actualFreq = topicFrequencies.value.get(topicName) || 1
-      const maxPoints = getMaxDataPoints()
-      const timeWindowMs = timeWindow.value * 1000
-      const expectedPoints = (actualFreq * timeWindowMs) / 1000
-      
-      if (expectedPoints <= maxPoints) {
-        return 1 // 不需要采样
-      } else {
-        // 计算采样步长，确保不超过最大点数
-        return Math.ceil(expectedPoints / maxPoints)
-      }
-    }
-
-    // 检查是否应该添加数据点（基于采样策略）
-    const shouldAddDataPoint = (topicName) => {
-      const samplingStep = getSamplingStep(topicName)
-      const counter = samplingCounters.value.get(topicName) || 0
-      
-      // 更新计数器
-      samplingCounters.value.set(topicName, counter + 1)
-      
-      // 当计数器达到采样步长时，重置计数器并返回true
-      if (counter >= samplingStep - 1) {
-        samplingCounters.value.set(topicName, 0)
-        return true
-      }
-      
-      return false
-    }
-
-    // 添加数据点到特定系列
-    const addDataPointToSeries = (seriesId, timestamp, value) => {
-      const series = dataSeries.value.find(s => s.id === seriesId)
-      if (!series) return
-
-      // 更新频率检测
-      updateTopicFrequency(series.topic)
-
-      // 检查是否应该添加数据点（基于智能采样）
-      if (shouldAddDataPoint(series.topic)) {
-        series.data.push({ time: timestamp, value })
-
-        // 限制数据点数量
-        const maxPoints = getMaxDataPoints()
-        if (series.data.length > maxPoints) {
-          series.data.shift()
-        }
-      } else {
-        // 即使不添加新点，也要更新最后一个点的时间戳（保持实时性）
-        if (series.data.length > 0) {
-          series.data[series.data.length - 1].time = timestamp
-        }
       }
     }
 
@@ -1606,7 +1516,7 @@ export default {
         
         // 只按数量限制清理，智能采样已经控制了数据量
         if (series.data.length > currentMaxPoints) {
-          series.data = series.data.slice(-currentMaxPoints)
+          series.data = markRaw(series.data.slice(-currentMaxPoints))
         }
         
         totalPointsAfter += series.data.length
@@ -1658,21 +1568,10 @@ export default {
       try {
         console.log('[ChartPanel] 开始加载真实的ROS topics...')
 
-        if (!rosClient.isConnected) {
-          console.warn('[ChartPanel] ROS未连接，尝试初始化连接...')
-          if (rosClient.initializeConnection) {
-            await rosClient.initializeConnection()
-            await new Promise(resolve => setTimeout(resolve, 2000))
-          }
-
-          if (!rosClient.isConnected) {
-            console.error('[ChartPanel] ROS连接失败')
-            if (notifySuccess) systemMessage.error('ROS连接失败，请检查服务器状态和网络连接')
-            availableTopics.value = []
-            return
-          }
+        if (!rosClient.isConnected || !props.active) {
+          if (notifySuccess) systemMessage.error('ROS 未连接')
+          return
         }
-
         // 并行获取topics、类型和频率信息
         console.log('[ChartPanel] 获取ROS系统信息...')
         const [topicsData, topicFrequencies] = await Promise.all([
@@ -1894,134 +1793,39 @@ export default {
     }
 
 
-    // 在外层声明变量，以便在onUnmounted中清理
-    let resizeObserver = null
-    let sizeCheckInterval = null
-    let cleanupInterval = null
-    let topicRefreshInterval = null
-    let initialTopicLoadTimeout = null
-    let chartClockInterval = null
-    let resizeTimeout = null
-    let handleResize = null
-
-    onMounted(async () => {
-      await nextTick()
+    // 收起面板时保留字段选择和历史点，只释放图表自己的订阅和监听器。
+    watch([() => props.active, chartContainer], ([active, container], _, onCleanup) => {
+      if (!active || !container) return
       updateChartSize()
       chartReady.value = true
-
-      // 简化resize处理，提高响应速度
-      handleResize = () => {
-        // 减少防抖延迟，提高响应速度
-        if (resizeTimeout) {
-          clearTimeout(resizeTimeout)
-        }
-
-        resizeTimeout = setTimeout(() => {
-          updateChartSize()
-        }, 16) // 16ms约等于60FPS，提高响应速度
-      }
-      
-      // 监听多种resize相关事件
-      window.addEventListener('resize', handleResize)
-      window.addEventListener('orientationchange', handleResize)
-      
-      // 监听全屏状态变化
-
-      // 定期检查容器尺寸，确保响应性（每500ms检查一次）
-      sizeCheckInterval = setInterval(() => {
-        if (chartContainer.value) {
-          const rect = chartContainer.value.getBoundingClientRect()
-          const currentWidth = chartSize.value.width
-          const currentHeight = chartSize.value.height
-
-          // 如果尺寸发生显著变化，更新图表
-          if (Math.abs(rect.width - currentWidth) > 10 || Math.abs(rect.height - currentHeight) > 10) {
-            // console.log(`[ChartPanel] 检测到容器尺寸变化: ${currentWidth}x${currentHeight} -> ${rect.width}x${rect.height}`)
-            updateChartSize()
-          }
-        }
-      }, 500)
-
-      // 使用ResizeObserver API (如果支持) 来监听容器尺寸变化
-      if (window.ResizeObserver) {
-        resizeObserver = new ResizeObserver(() => {
-          updateChartSize()
-        })
-
-        // 在nextTick后开始观察，确保DOM已就绪
-        nextTick(() => {
-          if (chartContainer.value && resizeObserver) {
-            resizeObserver.observe(chartContainer.value)
-            console.log('[ChartPanel] ResizeObserver 已启动')
-          }
-        })
-      }
-
-      // 定期清理过期数据
-      cleanupInterval = setInterval(cleanupDataSeries, 5000)
-      chartClockInterval = setInterval(() => {
-        if (!isPaused.value) renderNow.value = Date.now()
+      if (!isPaused.value) renderNow.value = Date.now()
+      const observer = window.ResizeObserver ? new ResizeObserver(updateChartSize) : null
+      if (observer) observer.observe(container)
+      else window.addEventListener('resize', updateChartSize)
+      const clock = setInterval(() => {
+        if (!isPaused.value && dataSeries.value.length) renderNow.value = Date.now()
       }, 250)
-
-      // 初始化ROS连接
-      console.log('[ChartPanel] 初始化ROS连接...')
-      if (rosClient.initializeConnection) {
-        try {
-          await rosClient.initializeConnection()
-          console.log('[ChartPanel] ROS连接初始化完成')
-        } catch (error) {
-          console.error('[ChartPanel] ROS连接初始化失败:', error)
-        }
+      for (const series of dataSeries.value) {
+        if (!subscriptions.has(series.topic)) subscribeToTopic(series.topic, series.messageType)
       }
-
-      // 等待连接建立后加载topic数据
-      initialTopicLoadTimeout = setTimeout(() => {
-        loadTopics()
-      }, 2000)
-
-      // 定期刷新topic列表（每30秒）
-      topicRefreshInterval = setInterval(loadTopics, 30000)
-    })
-
-    onUnmounted(() => {
-      Array.from(fieldDiscoverySubscriptions.keys()).forEach(topicName => {
-        stopFieldDiscovery(topicName)
+      onCleanup(() => {
+        clearInterval(clock)
+        observer?.disconnect()
+        window.removeEventListener('resize', updateChartSize)
+        Array.from(fieldDiscoverySubscriptions.keys()).forEach(stopFieldDiscovery)
+        subscriptions.forEach(subscription => rosClient.unsubscribe(subscription))
+        subscriptions.clear()
+        sampler.reset()
+        topicFrequencies.value.clear()
       })
-      fieldDiscoveryTimers.forEach(timer => clearTimeout(timer))
-      fieldDiscoveryTimers.clear()
+    }, { flush: 'post' })
 
-      // 清理所有订阅
-      subscriptions.forEach(subscription => {
-        rosClient.unsubscribe(subscription)
-      })
-      subscriptions.clear()
-
-      // 移除事件监听器
-      if (handleResize) {
-        window.removeEventListener('resize', handleResize)
-        window.removeEventListener('orientationchange', handleResize)
-      }
-      
-      // 移除全屏状态监听器
-
-      // 清理ResizeObserver
-      if (resizeObserver) {
-        resizeObserver.disconnect()
-        console.log('[ChartPanel] ResizeObserver 已清理')
-      }
-
-      // 清理定时器
-      if (sizeCheckInterval) {
-        clearInterval(sizeCheckInterval)
-        console.log('[ChartPanel] 尺寸检查定时器已清理')
-      }
-      if (cleanupInterval) clearInterval(cleanupInterval)
-      if (topicRefreshInterval) clearInterval(topicRefreshInterval)
-      if (initialTopicLoadTimeout) clearTimeout(initialTopicLoadTimeout)
-      if (chartClockInterval) clearInterval(chartClockInterval)
-      if (resizeTimeout) clearTimeout(resizeTimeout)
-    })
-
+    watch(() => props.active && rosClient.isConnected, (ready, _, onCleanup) => {
+      if (!ready) return
+      loadTopics()
+      const refresh = setInterval(loadTopics, 30000)
+      onCleanup(() => clearInterval(refresh))
+    }, { immediate: true })
     // 调试ROS连接的函数
     const debugRosConnection = async () => {
       console.log('=== ROS连接调试开始 ===')
@@ -2157,6 +1961,7 @@ export default {
   },
 
   props: {
+    active: { type: Boolean, default: true },
     compact: {
       type: Boolean,
       default: false

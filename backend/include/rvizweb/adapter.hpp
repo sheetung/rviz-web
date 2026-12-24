@@ -3,6 +3,40 @@
 #include <functional>
 namespace rvizweb {
 using Sink = std::function<void(FramePtr)>;
+
+// Snapshot replay and live frames may race. Serialize per client, coalescing
+// to the latest frame without ever invoking client code under a stream lock.
+class LatestSink {
+ public:
+  explicit LatestSink(Sink sink) : sink_(std::move(sink)) {}
+  void deliver(uint64_t sequence, FramePtr frame) {
+    std::unique_lock<std::mutex> lock(mutex_);
+    if (sequence <= sequence_) return;
+    sequence_ = sequence;
+    if (busy_) { pending_ = std::move(frame); return; }
+    busy_ = true;
+    while (frame) {
+      lock.unlock();
+      try { sink_(std::move(frame)); }
+      catch (...) {
+        lock.lock();
+        busy_ = false;
+        pending_.reset();
+        throw;
+      }
+      lock.lock();
+      frame = std::move(pending_);
+    }
+    busy_ = false;
+  }
+ private:
+  Sink sink_;
+  std::mutex mutex_;
+  uint64_t sequence_ = 0;
+  bool busy_ = false;
+  FramePtr pending_;
+};
+
 class RosPublisher {
  public:
   virtual ~RosPublisher() = default;

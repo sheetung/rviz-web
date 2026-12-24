@@ -1,17 +1,12 @@
-import { createApiBaseUrl } from './websocketUrl'
-import { startupConfigNames } from './startupConfig'
-
+import { safeStorage } from './safeStorage.js'
+import { apiBaseUrl } from './websocketUrl.js'
+import { startupConfigNames } from './startupConfig.js'
 const normalizeTheme = (theme) => theme === 'light' ? 'light' : 'dark'
 
-export const initializeTheme = async () => {
-  const configNames = startupConfigNames(import.meta.env.VITE_RVIZWEB_CONFIG)
-  const browserLocation = typeof window === 'undefined' ? null : window.location
-  const apiBaseUrl = createApiBaseUrl(
-    browserLocation,
-    import.meta.env.VITE_BACKEND_PUBLIC_URL
-  )
+export const initializeTheme = async (env = import.meta.env ?? {}) => {
+  const configNames = startupConfigNames(env.VITE_RVIZWEB_CONFIG)
   const cacheKey = name => `rvizweb-theme:${apiBaseUrl}:${name}`
-  const cachedTheme = localStorage.getItem(cacheKey(configNames[0]))
+  const cachedTheme = safeStorage.getItem(cacheKey(configNames[0]))
 
   if (cachedTheme) {
     document.documentElement.dataset.theme = normalizeTheme(cachedTheme)
@@ -24,14 +19,14 @@ export const initializeTheme = async () => {
     for (const configName of configNames) {
       const response = await fetch(`${apiBaseUrl}/configs/${encodeURIComponent(configName)}`, {
         signal: controller.signal,
-        credentials: 'include'
+        credentials: 'same-origin'
       })
       if (!response.ok && configName !== configNames.at(-1)) continue
       if (!response.ok) throw new Error(`Config request failed: ${response.status}`)
       const data = await response.json()
       const theme = normalizeTheme((data.config || data).appearance?.theme)
       document.documentElement.dataset.theme = theme
-      localStorage.setItem(cacheKey(configName), theme)
+      safeStorage.setItem(cacheKey(configName), theme)
       break
     }
   } catch (error) {

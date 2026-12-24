@@ -4,7 +4,7 @@
 
 import { createRouter, createWebHistory } from 'vue-router'
 
-const appTitle = String(import.meta.env.VITE_APP_TITLE || 'RVizWeb').trim() || 'RVizWeb'
+const appTitle = 'RVizWeb'
 
 const routes = [
   {

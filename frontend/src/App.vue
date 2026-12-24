@@ -36,7 +36,7 @@ export default {
   },
   setup() {
     const connectionStore = useConnectionStore()
-    const appTitle = String(import.meta.env.VITE_APP_TITLE || 'RVizWeb').trim() || 'RVizWeb'
+    const appTitle = 'RVizWeb'
 
     onMounted(() => {
       connectionStore.initializeConnection()

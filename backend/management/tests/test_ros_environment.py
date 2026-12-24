@@ -76,26 +76,21 @@ class RosEnvironmentTests(unittest.TestCase):
             two.write_text("export ROS_VERSION=2 ROS_DISTRO=humble\n")
             overlay.write_text('export OVERLAY_LOADED="$ROS_VERSION"\n')
             env = {k: v for k, v in os.environ.items() if not k.startswith("ROS")}
-            env.update(ROS1_SETUP_PATHS=str(one), ROS2_SETUP_PATHS=str(two))
+            env.update(ROS_SETUP_PATHS=str(two))
             cases = [
                 ({}, "2", None),
-                ({"ROS_WS_URL": ""}, "2", None),
-                ({"ROS_WS_URL": "/ws"}, "2", None),
-                ({"ROS_WS_URL": "/ws/ros2"}, "2", None),
-                ({"ROS_WS_URL": "/ws/ros2", "ROS1_AUTOSTART_MASTER": "true",
-                  "ROS_IP": "unused", "ROS_HOSTNAME": "unused",
-                  "ROS_MASTER_URI": "invalid"}, "2", None),
-                ({"ROS_WS_URL": "/ws/ros1"}, "1", None),
-                ({"ROS_WS_URL": "wss://example.test/prefix/ws/ros1?x=1#f"}, "1", None),
-                ({"ROS_WS_URL": "/ws/ros1", "ROS2_SETUP_PATHS": "/missing"}, "1", None),
-                ({"ROS1_SETUP_PATHS": "/missing"}, "2", None),
-                ({"ROS2_SETUP_PATHS": ""}, None, "Set ROS2_SETUP_PATHS"),
-                ({"ROS2_SETUP_PATHS": "/missing"}, None, "ROS setup file missing"),
-                ({"ROS2_SETUP_PATHS": str(one)}, None, "must provide ROS_VERSION=2"),
-                ({"ROS2_SETUP_PATHS": f"{two} {one}"}, None, "Mixed ROS environments"),
+                ({"ROS1_AUTOSTART_MASTER": "true", "ROS_IP": "unused",
+                  "ROS_HOSTNAME": "unused", "ROS_MASTER_URI": "invalid"}, "2", None),
+                ({"ROS_SETUP_PATHS": str(one)}, "1", None),
+                ({"ROS_SETUP_PATHS": ""}, None, "Set ROS_SETUP_PATHS"),
+                ({"ROS_SETUP_PATHS": "/missing"}, None, "ROS setup file missing"),
+                ({"ROS_SETUP_PATHS": str(overlay)}, None, "Setup must provide ROS_VERSION"),
+                ({"ROS_SETUP_PATHS": f"{two} {one}"}, None, "Mixed ROS environments"),
                 ({"ROS_VERSION": "1", "ROS_DISTRO": "noetic"}, None, "Mixed ROS environments"),
-                ({"ROS2_SETUP_PATHS": f"{two} {overlay}"}, "2:2", None),
-                ({"ROS_WS_URL": "/ws/ros1", "ROS1_SETUP_PATHS": f"{one} {overlay}"}, "1:1", None),
+                ({"ROS_SETUP_PATHS": f"{two} {overlay}"}, "2:2", None),
+                ({"ROS_SETUP_PATHS": f"{one} {overlay}"}, "1:1", None),
+                ({"ROS_SETUP_PATHS": str(one), "ROS_IP": "127.0.0.1", "ROS_HOSTNAME": "localhost"},
+                 None, "Set only one of ROS_IP or ROS_HOSTNAME"),
             ]
             for overrides, expected, error in cases:
                 with self.subTest(overrides=overrides):

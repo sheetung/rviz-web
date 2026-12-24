@@ -16,7 +16,7 @@ fi
 # explicitly only when the selected toolchain or sourced ROS environment changes.
 context_file="$build_dir/.startup-context"
 context="$(printf '%s\n' "$root" "$ROS_VERSION" "${ROS_DISTRO:-}" \
-  "${ROS1_SETUP_PATHS:-}" "${ROS2_SETUP_PATHS:-}" "${CMAKE_PREFIX_PATH:-}" \
+  "${ROS_SETUP_PATHS:-}" "${CMAKE_PREFIX_PATH:-}" \
   "${AMENT_PREFIX_PATH:-}" "${RMW_IMPLEMENTATION:-}" "${CC:-}" "${CXX:-}" \
   "${CMAKE_TOOLCHAIN_FILE:-}" | sha256sum)"
 if [[ "$startup" != true || ! -f "$build_dir/CMakeCache.txt" ||

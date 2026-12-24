@@ -31,6 +31,7 @@
 ## 目标交互
 
 模拟器订阅 **/goal_pose**（geometry_msgs/PoseStamped，ROS2 名称为 geometry_msgs/msg/PoseStamped）。
+在隔离仿真环境内测试网页发布时，先在 `.env` 设置 `ROS_PUBLISH_TOPIC_ALLOWLIST=/goal_pose`，重启网页服务。默认只读。
 
 - 在网页“位姿 / 目标”面板输入 X、Y、Z，点击“发布”。
 - 无人机从当前状态平滑转向新目标；途中再次发布会更新目标。

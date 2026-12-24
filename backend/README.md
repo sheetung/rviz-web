@@ -47,9 +47,9 @@ ctest --test-dir /tmp/rviz-v2-protocol --output-on-failure
 
 ## 一键启动
 
-安装和启动仅编译 `.env` 选中的 ROS 版本：`ROS_WS_URL=/ws/ros2` 只构建 ROS 2，`/ws/ros1` 只构建 ROS 1。只需安装所选版本的依赖，不要求同时安装两套 ROS。
+`./start.sh init` 选择 ROS 1 或 ROS 2 模板，后续从 `.env` 的 `ROS_SETUP_PATHS` 加载系统和工作空间，只编译对应的适配器。
 
-运行 `./start.sh`（或 `./start.sh dev`）。日常启动只增量构建所选 ROS 的主程序；未修改源码时复用现有产物，ROS 构建环境变化时重新配置，不运行测试。直接运行 `backend/scripts/build.sh` 或 `./start.sh sync` 仍执行完整构建与测试。脚本同时启动 FastAPI 管理服务和前端；退出时统一清理。需要先安装下述构建依赖。原生端口由 `RVIZWEB_NATIVE_PORT` 控制，默认 8082，管理端口默认 8000。
+运行 `./start.sh`（或 `./start.sh dev`）。日常启动只增量构建所选 ROS 的主程序；未修改源码时复用现有产物，ROS 构建环境变化时重新配置，不运行测试。直接运行 `backend/scripts/build.sh` 或 `./start.sh sync` 仍执行完整构建与测试。脚本同时启动 FastAPI 管理服务和前端；退出时统一清理。需要先安装下述构建依赖。网页使用 `WEB_PORT`（默认 3000），内部管理服务和原生服务分别固定在回环地址的 8000、8082 端口。
 
 
 ## 开发启动
@@ -68,23 +68,12 @@ cd frontend
 npm run dev
 ```
 
-也可使用 `backend/scripts/start-native.sh`，它复用根目录 `.env` 和 ROS 环境选择逻辑；请确保其中 `ROS_WS_URL` 指向所需 ROS 版本且已构建相应产物。
+也可运行 `backend/scripts/start-native.sh`，它会读取根目录的 `.env` 并加载 ROS 环境。直接运行二进制时需自行加载环境。
 
-前端固定连接 v2，不再提供 v1 配置或 URL 切换。
+网页使用同源的 `/ws/v2/ros` 与 `/api/v2/ros/*` 连接原生服务，配置与视频交给管理服务。开发模式只监听本机。普通模式的网络范围见[设备配置](../docs/usage.md#启动)。
 
-可选设置：
-
-| 配置 | 默认 | 用途 |
-| --- | --- | --- |
-| `ROS_V2_PROXY_TARGET` | `http://127.0.0.1:8082` | Vite 转发到原生服务 |
-| `RVIZWEB_MANAGEMENT_PORT` | `8000` | 管理服务端口及 Vite 管理接口代理 |
-| `VITE_ROS_V2_WS_URL` | `/ws/v2/ros` | 浏览器 v2 WebSocket 地址 |
-| `ROS_SUBSCRIBE_TOPIC_ALLOWLIST` | `*` | 原生进程订阅权限；逗号分隔 glob，空值拒绝全部 |
-
-直接运行二进制时，需要自行 export 配置；`start-native.sh` 会加载 `.env`。
-原生服务默认仅监听本机。独立浏览器来源可显式添加 `--allow-origin http://host:port`。
-
-本地启动自动配置 Vite 代理。`/ws/v2/ros` 与 `/api/v2/ros/*` 直接转发 C++，配置/视频仍转发 FastAPI。保留浏览器 Host 和 Origin；跨源访问需使用确切的来源配置。Docker 部署暂时搁置，不提供 Docker 部署方法。
+- `ROS_SUBSCRIBE_TOPIC_ALLOWLIST`：默认 `*`；逗号分隔的 glob，空值拒绝全部。
+- `ROS_PUBLISH_TOPIC_ALLOWLIST`：默认禁止发布。仅在需要时填写允许发布的话题，权限面向所有可访问的客户端。
 
 ## 协议
 
@@ -154,6 +143,6 @@ ROS 1 改用 ros1 产物与 `--middleware ros1`。ROS 2 可用独立 `ROS_DOMAIN
 
 C++ 后端位于 `backend/`；ROS1/ROS2 实现与专属解码位于 `src/adapters/`，公共接口位于 `include/rvizweb/`。FastAPI 管理服务放在同一目录下的 `management/`，只处理配置、视频与系统状态，不加载 ROS Python，不提供旧 ROS HTTP/WebSocket 路由。前端只保留原生协议。
 
-从旧目录版本升级后执行 `./start.sh sync`，再执行 `./start.sh`。新的管理虚拟环境位于 `backend/management/.venv`；用户 `.env`、`rvizweb_configs/` 和 `local_data/` 路径不变。构建仍仅选择当前 ROS 环境，ROS1 相关编译和旧版 CTest 兼容修复保留。
+从旧部署切换时先备份 `.env` 和 `rvizweb_configs/`。执行 `./start.sh init` 生成设备配置，核对后依次执行 `./start.sh sync` 和 `./start.sh`。
 
 原生版本由 `VERSION` 统一生成启动日志和 capabilities 版本；管理服务有独立的 pyproject 版本。`/api/v1/configs` 等管理接口中的 v1 是接口版本，不表示还运行旧 ROS 后端。Docker 继续搁置，旧容器部署文件已移除。

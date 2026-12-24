@@ -2,6 +2,7 @@
 #include "rvizweb/conversion.hpp"
 #include "rvizweb/pointcloud_processing.hpp"
 #include <iostream>
+#include <future>
 #include <thread>
 using namespace rvizweb;
 void check(bool b, const char* why) { if (!b) throw std::runtime_error(why); }
@@ -59,6 +60,33 @@ int main() {
   std::thread writer([&]{ for(int i=0;i<10000;++i) emit(f); });
   for(int i=0;i<1000;++i) { auto h=adapter.subscribe("/race","pc","auto","auto",[](FramePtr){}); adapter.metrics(); }
   writer.join(); keep.reset();
+  // The last lease must own the upstream handle even during a slow callback.
+  std::promise<void> entered, resume;
+  auto gate = resume.get_future();
+  auto slow = adapter.subscribe("/slow","pc","auto","auto",[&](FramePtr){
+    entered.set_value();
+    gate.wait_for(std::chrono::seconds(5));
+  });
+  auto slow_handle = raw->handles.back();
+  std::thread callback([&]{ raw->sinks.back()(f); });
+  entered.get_future().wait();
+  slow.reset();
+  const bool released = slow_handle.expired();
+  resume.set_value();
+  callback.join();
+  check(released, "upstream released by last lease while a callback is still active");
+  // A replay callback can query metrics and dispose itself on exception.
+  auto base = adapter.subscribe("/replay","pc","auto","auto",[](FramePtr){});
+  raw->sinks.back()(f);
+  bool caught = false;
+  try {
+    adapter.subscribe("/replay","pc","auto","auto",[&](FramePtr) {
+      check(adapter.metrics()["streams"][0]["clients"].asUInt() == 2, "metrics during replay");
+      throw std::logic_error("test callback");
+    });
+  } catch (const std::logic_error&) { caught = true; }
+  check(caught && adapter.metrics()["streams"][0]["clients"].asUInt()==1, "failed replay cleans up lease");
+  base.reset();
   for(bool big : {false,true}) {
     auto c=cloud(big); PointEncoder untouched(PointOptions{});
     check(untouched.encode(c,"/pc",stamp(1,2))->bytes==pointcloud(c,"/pc",stamp(1,2))->bytes, "default wire exact including padding");
@@ -83,6 +111,17 @@ int main() {
     raw->sinks.back()(large);
   }
   check(adapter.metrics()["snapshot_bytes"].asUInt64()<=64*1024*1024, "global snapshot byte bound");
+  // Both ROS adapters retain this frame through ReplayStream, independently
+  // of the shared cloud cache. Late clients must still get its merged TF.
+  auto tf = adapter.subscribe("/tf_static","tf2_msgs/msg/TFMessage","auto","auto",[](FramePtr){});
+  auto retained = text_frame(Json::Value("static snapshot"));
+  raw->sinks.back()(retained);
+  FramePtr replay;
+  auto late = adapter.subscribe("/tf_static","tf2_msgs/msg/TFMessage","auto","auto",
+      [&](FramePtr frame){ replay = std::move(frame); });
+  check(replay == retained, "static TF replay with saturated point cloud cache");
+  check(adapter.metrics()["snapshot_bytes"].asUInt64() == 64*1024*1024, "no extra snapshot allocation");
+  tf.reset(); late.reset();
   leases.clear(); check(adapter.metrics()["snapshot_bytes"].asUInt64()==0, "large cache reclaimed");
   PointOptions excluded; excluded.topics="/other"; excluded.voxel=1;
   PointEncoder selection(excluded); auto original=cloud(false);

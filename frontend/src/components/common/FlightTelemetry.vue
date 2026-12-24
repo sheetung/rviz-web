@@ -9,6 +9,7 @@
 
 <script setup>
 import { computed, onUnmounted, reactive, ref, watch } from 'vue'
+import { createFlightAudio } from '../../utils/flightAudio.js'
 import { useConnectionStore } from '../../composables/useConnectionStore'
 import { flightIndicators, flightTopics, flightVoiceEnabled, flightVoiceSupported } from '../../composables/flightTelemetryTopics'
 
@@ -59,44 +60,11 @@ const readings = computed(() => {
 })
 
 if (flightVoiceSupported) {
-  const player = new Audio()
-  const pending = []
-  let playing = false
-  let playbackId = 0
+  const { announce, stop: stopPlayback } = createFlightAudio(() => new Audio(), import.meta.env.BASE_URL)
   let lowBatteryAnnounced = false
   let previousMode
   let previousArmed
 
-  function finishPlayback() {
-    playing = false
-    playNext()
-  }
-
-  function playNext() {
-    if (playing || !pending.length) return
-    playing = true
-    const id = ++playbackId
-    player.src = `${import.meta.env.BASE_URL}flight-audio/${pending.shift()}.wav`
-    player.play().catch(() => {
-      if (id === playbackId && playing) finishPlayback()
-    })
-  }
-
-  function announce(file) {
-    const queuedMode = pending.findIndex(clip => clip.startsWith('mode-'))
-    if (file.startsWith('mode-') && queuedMode !== -1) pending[queuedMode] = file
-    else pending.push(file)
-    playNext()
-  }
-
-  function stopPlayback() {
-    pending.length = 0
-    playbackId++
-    playing = false
-    player.pause()
-  }
-
-  player.addEventListener('ended', finishPlayback)
   watch([readings, flightVoiceEnabled], ([[mode, battery, arming], enabled], [, wasEnabled]) => {
     if (!enabled) {
       if (wasEnabled) stopPlayback()
@@ -131,10 +99,7 @@ if (flightVoiceSupported) {
     previousArmed = undefined
   }, { flush: 'sync' })
   watch(() => flightTopics.battery, () => { lowBatteryAnnounced = false }, { flush: 'sync' })
-  onUnmounted(() => {
-    stopPlayback()
-    player.removeEventListener('ended', finishPlayback)
-  })
+  onUnmounted(stopPlayback)
 }
 
 for (const item of flightIndicators) {

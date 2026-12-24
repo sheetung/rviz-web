@@ -161,8 +161,7 @@ async def scenario(case, args, index):
         url = f'ws://127.0.0.1:{args.port}'+'/ws/v2/ros'
         if case.get('browser'):
             env['BROWSER_GL']=case.get('gl','swiftshader')
-            env.update(ROS_V2_PROXY_TARGET=f'http://127.0.0.1:{args.port}', RVIZWEB_MANAGEMENT_PORT=str(args.port), APP_PORT=str(args.port+2))
-            # Vite config resolves .env relative to frontend; launch from that directory.
+            env.update(RVIZWEB_BENCHMARK_PORT=str(args.port), WEB_ACCESS='local')
             preview_cmd = ['node', str(ROOT/'frontend/node_modules/vite/bin/vite.js'), 'preview', '--host', '127.0.0.1', '--port', str(args.port+2)]
             preview_log=(target/'preview.log').open('w'); logs.append(preview_log)
             processes['preview']=subprocess.Popen(preview_cmd, cwd=ROOT/'frontend', env=env, stdout=preview_log, stderr=subprocess.STDOUT, start_new_session=True)

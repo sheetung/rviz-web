@@ -198,7 +198,7 @@
             panel-class="chart-dock-panel"
             :style="getChartDockStyle()"
           >
-            <ChartPanel :compact="true" />
+            <ChartPanel :compact="true" :active="showChartDock" />
           </WorkbenchPanel>
           </div>
       </section>
@@ -1385,6 +1385,7 @@ export default {
       showRtspConnection,
       rtspConnecting,
       rtspInputUrl,
+      rtspRuntimeSourceUrl,
       rtspSessionId,
       rtspStreamUrl,
       isSceneRecording,

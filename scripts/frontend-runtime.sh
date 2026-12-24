@@ -58,12 +58,20 @@ ensure_frontend_runtime() {
     tar -xJf "$archive" --no-same-owner || exit 1
     export PATH="$staging/${archive%.tar.xz}/bin:$PATH"
     hash -r
-    check_frontend_runtime || { echo 'Downloaded Node/npm do not match the version pins.' >&2; exit 1; }
+    # Keep errors from the downloaded binaries visible (e.g. missing GLIBC).
+    # A loader failure is not a mirror or version mismatch.
+    local actual_node actual_npm
+    actual_node="$(node --version)" || { echo 'Downloaded Node.js cannot run on this system.' >&2; exit 1; }
+    actual_npm="$(npm --version)" || { echo 'Downloaded npm cannot run on this system.' >&2; exit 1; }
+    if [[ "$actual_node" != "v$FRONTEND_NODE_VERSION" || "$actual_npm" != "$FRONTEND_NPM_VERSION" ]]; then
+      echo "Expected Node.js v$FRONTEND_NODE_VERSION / npm $FRONTEND_NPM_VERSION; got $actual_node / $actual_npm." >&2
+      exit 1
+    fi
     if [[ -e "$FRONTEND_RUNTIME_DIR" ]]; then
       mv "$FRONTEND_RUNTIME_DIR" "$staging/previous" || exit 1
     fi
     mv "${archive%.tar.xz}" "$FRONTEND_RUNTIME_DIR" || exit 1
-  ) || { echo 'Pinned Node installation failed; check NODE_DOWNLOAD_URLS in .env and network access, then retry ./install.sh.' >&2; return 1; }
+  ) || { echo 'Node installation failed. Check the error above; for download failures set NODE_DOWNLOAD_URLS in the shell before ./start.sh sync.' >&2; return 1; }
   configure_frontend_runtime
   check_frontend_runtime
 }

@@ -30,36 +30,7 @@ fail() {
   exit 1
 }
 
-load_env() {
-  [[ -f "$ENV_FILE" ]] || return
-
-  local line key value first last
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line%$'\r'}"
-    line="${line#"${line%%[![:space:]]*}"}"
-    line="${line%"${line##*[![:space:]]}"}"
-    [[ -z "$line" || "$line" == \#* ]] && continue
-    [[ "$line" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || fail "Invalid .env entry: $line"
-    key="${line%%=*}"
-    [[ "$key" != ROS_VERSION ]] || fail "ROS_VERSION must come from ROS setup, not .env"
-    value="${line#*=}"
-    value="${value#"${value%%[![:space:]]*}"}"
-    value="${value%"${value##*[![:space:]]}"}"
-    first="${value:0:1}"
-    last="${value: -1}"
-    if [[ "$first" == "'" || "$first" == '"' ]]; then
-      [[ "$last" == "$first" ]] || fail "Unterminated quote for $key in $ENV_FILE"
-      value="${value:1:${#value}-2}"
-    fi
-    export "$key=$value"
-  done < "$ENV_FILE"
-  log "Loaded $ENV_FILE"
-}
-
-load_ros() {
-  source "$PROJECT_ROOT/scripts/ros-environment.sh"
-  load_ros_environment || fail "Invalid ROS environment"
-}
+source "$PROJECT_ROOT/scripts/environment.sh"
 
 configure_logging() {
   local enabled="${LOG_ENABLED:-false}"
@@ -121,9 +92,8 @@ start_in_background() {
 }
 
 build_frontend() {
-  local default_rvizweb_config="$1"
   cd "$FRONTEND_DIR"
-  VITE_RVIZWEB_CONFIG="$default_rvizweb_config" npm run build
+  npm run build
 }
 
 run_backend() {
@@ -164,15 +134,14 @@ ensure_ros_master() {
 }
 
 run_frontend() {
-  local frontend_mode="$1" app_host="$2" app_port="$3" default_rvizweb_config="$4"
+  local frontend_mode="$1"
   cd "$FRONTEND_DIR"
   if [[ "$frontend_mode" == "dev" ]]; then
-    export VITE_RVIZWEB_CONFIG="$default_rvizweb_config"
     export CHOKIDAR_USEPOLLING="${CHOKIDAR_USEPOLLING:-true}"
     export CHOKIDAR_INTERVAL="${CHOKIDAR_INTERVAL:-500}"
-    exec setsid npm run dev -- --host "$app_host" --port "$app_port"
+    exec setsid npm run dev
   fi
-  exec setsid npm run preview -- --host "$app_host" --port "$app_port"
+  exec setsid npm run preview
 }
 
 check_command() {
@@ -208,12 +177,6 @@ check_port() {
   fi
 }
 
-validate_port() {
-  local name="$1" port="$2"
-  [[ "$port" =~ ^[0-9]+$ ]] || fail "$name must be a number: $port"
-  (( port >= 1 && port <= 65535 )) || fail "$name must be between 1 and 65535: $port"
-}
-
 wait_for_http() {
   local url="$1" name="$2" pid="$3" timeout_seconds="${4:-60}"
   local max_attempts=$(( timeout_seconds * 5 ))
@@ -234,47 +197,20 @@ wait_for_http() {
   fail "$name did not become ready within ${timeout_seconds}s: $url"
 }
 
-health_host_for_bind() {
-  case "$1" in
-    0.0.0.0) printf '127.0.0.1' ;;
-    "::"|"::1") printf '[::1]' ;;
-    *) printf '%s' "$1" ;;
-  esac
-}
-
-default_cors_origins() {
-  local app_host="$1" app_port="$2"
-  local origins="http://localhost:$app_port,http://127.0.0.1:$app_port"
-  local candidate
-
-  if [[ "$app_host" != "0.0.0.0" && "$app_host" != "::" && "$app_host" != "127.0.0.1" && "$app_host" != "localhost" ]]; then
-    origins+=",http://$app_host:$app_port"
-  fi
-
-  if [[ "$app_host" == "0.0.0.0" || "$app_host" == "::" ]]; then
-    for candidate in $(hostname -I 2>/dev/null || true); do
-      [[ "$candidate" == *:* ]] && continue
-      origins+=",http://$candidate:$app_port"
-    done
-    candidate="$(hostname 2>/dev/null || true)"
-    [[ -n "$candidate" ]] && origins+=",http://$candidate:$app_port"
-  fi
-
-  printf '%s' "$origins"
-}
-
 log_access_urls() {
-  local app_host="$1" app_port="$2" candidate
-  if [[ "$app_host" != "0.0.0.0" && "$app_host" != "::" ]]; then
-    log "Application: http://$app_host:$app_port"
-    return
+  log "Application: http://127.0.0.1:$WEB_PORT"
+  if [[ "$WEB_ACCESS" == lan ]]; then
+    local candidate
+    for candidate in $(hostname -I 2>/dev/null || true); do
+      [[ "$candidate" =~ ^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.) ]] || continue
+      log "LAN:         http://$candidate:$WEB_PORT"
+    done
   fi
-
-  log "Application: http://127.0.0.1:$app_port"
-  for candidate in $(hostname -I 2>/dev/null || true); do
-    [[ "$candidate" == *:* ]] && continue
-    log "LAN:         http://$candidate:$app_port"
-  done
+  if [[ -n "${ROS_PUBLISH_TOPIC_ALLOWLIST//[[:space:],]/}" ]]; then
+    log "ROS publish: $ROS_PUBLISH_TOPIC_ALLOWLIST (all permitted clients)"
+  else
+    log "ROS:         read-only"
+  fi
 }
 
 cleanup() {
@@ -299,6 +235,10 @@ cleanup() {
 
 start_local() {
   local frontend_mode="${1:-local}"
+  ensure_env
+  load_env
+  # Development exposes source and hot reload; keep it on the host.
+  if [[ "$frontend_mode" == dev ]]; then export WEB_ACCESS=local; fi
   source "$PROJECT_ROOT/scripts/frontend-runtime.sh"
   configure_frontend_runtime
   ensure_initialized
@@ -308,7 +248,6 @@ start_local() {
   check_command node
   check_command ss
   check_command setsid
-  load_env
   configure_logging
   load_ros
 
@@ -316,31 +255,11 @@ start_local() {
   check_command cmake
   check_command c++
 
-  local app_host="${APP_HOST:-127.0.0.1}"
-  local app_port="${APP_PORT:-3000}"
-  local backend_port
-  backend_port="${RVIZWEB_MANAGEMENT_PORT:-8000}"
-  local native_port="${RVIZWEB_NATIVE_PORT:-8082}"
-  local backend_host_default="127.0.0.1"
-  local backend_host="$backend_host_default"
-  local backend_health_host
-  local frontend_health_host
-  local default_rvizweb_config="${RVIZWEB_CONFIG:?Set RVIZWEB_CONFIG in $ENV_FILE}"
-  backend_health_host="$(health_host_for_bind "$backend_host")"
-  frontend_health_host="$(health_host_for_bind "$app_host")"
-  export CORS_ORIGINS="${CORS_ORIGINS:-$(default_cors_origins "$app_host" "$app_port")}"
-  validate_port RVIZWEB_MANAGEMENT_PORT "$backend_port"
-  validate_port APP_PORT "$app_port"
-  [[ "$app_port" != "$backend_port" ]] || fail "APP_PORT must differ from the internal backend port $backend_port"
+  local app_port="$WEB_PORT" backend_port=8000 native_port=8082
+  local default_rvizweb_config="$RVIZWEB_CONFIG"
   check_port "$backend_port"
   check_port "$app_port"
-
-  validate_port RVIZWEB_NATIVE_PORT "$native_port"
-  [[ "$native_port" != "$app_port" && "$native_port" != "$backend_port" ]] || fail "Native, management and frontend ports must differ"
   check_port "$native_port"
-  export ROS_V2_PROXY_TARGET="http://127.0.0.1:$native_port"
-
-  [[ "$default_rvizweb_config" == *.rvizweb ]] || fail "Default frontend config must use the .rvizweb suffix"
   [[ -f "$PROJECT_ROOT/rvizweb_configs/$default_rvizweb_config" ]] || fail "Default frontend config not found: rvizweb_configs/$default_rvizweb_config"
 
   trap cleanup EXIT
@@ -357,25 +276,24 @@ start_local() {
 
   if [[ "$frontend_mode" == "local" ]]; then
     log "Building frontend for normal local use"
-    run_with_optional_log "$FRONTEND_LOG_FILE" build_frontend "$default_rvizweb_config" \
+    run_with_optional_log "$FRONTEND_LOG_FILE" build_frontend \
       || fail "Frontend build failed; $(failure_output_hint frontend)"
   fi
 
   log "Starting backend on $backend_port (management)"
-  start_in_background "$BACKEND_LOG_FILE" run_backend "$backend_host" "$backend_port"
+  start_in_background "$BACKEND_LOG_FILE" run_backend 127.0.0.1 "$backend_port"
   BACKEND_PID="$LAST_STARTED_PID"
 
   log "Starting frontend on $app_port ($frontend_mode mode)"
-  start_in_background "$FRONTEND_LOG_FILE" run_frontend \
-    "$frontend_mode" "$app_host" "$app_port" "$default_rvizweb_config"
+  start_in_background "$FRONTEND_LOG_FILE" run_frontend "$frontend_mode"
   FRONTEND_PID="$LAST_STARTED_PID"
 
-  wait_for_http "http://$backend_health_host:$backend_port/health" backend "$BACKEND_PID" 120
-  wait_for_http "http://$frontend_health_host:$app_port" frontend "$FRONTEND_PID" 120
-  wait_for_http "http://$frontend_health_host:$app_port/api/v2/ros/health" native-proxy "$NATIVE_PID" 30
-  wait_for_http "http://$frontend_health_host:$app_port/health" management-proxy "$BACKEND_PID" 30
+  wait_for_http "http://127.0.0.1:$backend_port/health" backend "$BACKEND_PID" 120
+  wait_for_http "http://127.0.0.1:$app_port" frontend "$FRONTEND_PID" 120
+  wait_for_http "http://127.0.0.1:$app_port/api/v2/ros/health" native-proxy "$NATIVE_PID" 30
+  wait_for_http "http://127.0.0.1:$app_port/health" management-proxy "$BACKEND_PID" 30
 
-  log_access_urls "$app_host" "$app_port"
+  log_access_urls
   log "Config:      rvizweb_configs/$default_rvizweb_config"
   local -a service_pids=("$BACKEND_PID" "$FRONTEND_PID")
   [[ -z "$NATIVE_PID" ]] || service_pids+=("$NATIVE_PID")
@@ -385,7 +303,8 @@ start_local() {
 }
 
 show_help() {
-  printf 'Usage: %s [local|dev|install|sync|help]\n' "$0"
+  printf 'Usage: %s [init [ros1|ros2]|local|dev|install|sync|help]\n' "$0"
+  printf '  init     Select a ROS template and create .env (confirm before replacing)\n'
   printf '  install  Install/update system, backend, and frontend dependencies\n'
   printf '  sync     Alias for install\n'
   printf '  local  Build and start for normal local use (default)\n'
@@ -394,6 +313,7 @@ show_help() {
 
 main() {
   case "${1:-local}" in
+    init) [[ $# -le 2 ]] || { show_help; return 2; }; init_env "${2:-}" ;;
     install|sync) "$PROJECT_ROOT/install.sh" ;;
     local) start_local local ;;
     dev) start_local dev ;;

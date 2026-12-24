@@ -55,7 +55,7 @@ backend/management/.venv/bin/python scripts/benchmarks/run.py \
 
 ## 浏览器
 
-先 `cd frontend && npm run build`，确保构建时 `ROS_WS_URL=/ws/ros2`。额外准备 Playwright 和 Chromium：
+先 `cd frontend && npm run build`。网页使用同源代理，基准脚本会指定隔离测试端口。额外准备 Playwright 和 Chromium：
 
 ```bash
 export PLAYWRIGHT_MODULE=/absolute/path/to/node_modules/playwright

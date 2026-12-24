@@ -1,7 +1,6 @@
 # Python
 .env
 .env.*
-!.env.example
 venv/
 .venv/
 __pycache__/
@@ -52,7 +51,8 @@ logs/
 .idea/
 *.swp
 *.swo
-.gaents/
+.agents/
+/output/resume/
 .codex/
 
 # OS

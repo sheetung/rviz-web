@@ -8,5 +8,5 @@ window.ui = SwaggerUIBundle({
   layout: 'BaseLayout',
   persistAuthorization: false,
   validatorUrl: null,
-  withCredentials: true
+  withCredentials: false
 })

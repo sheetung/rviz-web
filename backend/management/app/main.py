@@ -8,12 +8,12 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .api.v1 import configs, video, system
 from .core.config import get_settings
+from .core.request_limit import RequestBodyLimit
 from .core.version import BACKEND_VERSION
 
 # 配置日志
@@ -45,16 +45,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# 配置 CORS
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
-        origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()
-    ],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+app.add_middleware(RequestBodyLimit, max_bytes=settings.config_max_bytes)
 
 
 @app.middleware("http")
@@ -128,8 +119,7 @@ if __name__ == "__main__":
 
     uvicorn.run(
         "app.main:app",
-        host=settings.backend_host,
+        host="127.0.0.1",
         port=8000,
-        reload=settings.debug,
         ws="websockets",
     )

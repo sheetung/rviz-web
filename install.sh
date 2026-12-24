@@ -15,46 +15,7 @@ check_command() {
   command -v "$1" >/dev/null 2>&1 || fail "Missing command: $1"
 }
 
-ensure_env() {
-  if [[ -f "$ENV_FILE" ]]; then
-    chmod 0600 "$ENV_FILE"
-    return
-  fi
-
-  local env_example="$PROJECT_ROOT/.env.example"
-  [[ -f "$env_example" ]] || fail "Missing environment template: $env_example"
-  cp "$env_example" "$ENV_FILE"
-  chmod 0600 "$ENV_FILE"
-  log "Created $ENV_FILE from $env_example"
-}
-
-load_env() {
-  local line key value first last
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line%$'\r'}"
-    line="${line#"${line%%[![:space:]]*}"}"
-    line="${line%"${line##*[![:space:]]}"}"
-    [[ -z "$line" || "$line" == \#* ]] && continue
-    [[ "$line" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || fail "Invalid .env entry: $line"
-    key="${line%%=*}"
-    [[ "$key" != ROS_VERSION ]] || fail "ROS_VERSION must come from ROS setup, not .env"
-    value="${line#*=}"
-    value="${value#"${value%%[![:space:]]*}"}"
-    value="${value%"${value##*[![:space:]]}"}"
-    first="${value:0:1}"
-    last="${value: -1}"
-    if [[ "$first" == "'" || "$first" == '"' ]]; then
-      [[ "$last" == "$first" ]] || fail "Unterminated quote for $key in $ENV_FILE"
-      value="${value:1:${#value}-2}"
-    fi
-    export "$key=$value"
-  done < "$ENV_FILE"
-}
-
-load_ros() {
-  source "$PROJECT_ROOT/scripts/ros-environment.sh"
-  load_ros_environment || fail "Invalid ROS environment"
-}
+source "$PROJECT_ROOT/scripts/environment.sh"
 
 ensure_uv() {
   command -v uv >/dev/null 2>&1 && return
@@ -137,9 +98,9 @@ install_dependencies() {
 main() {
   ensure_env
   load_env
+  load_ros
   source "$PROJECT_ROOT/scripts/frontend-runtime.sh"
   ensure_frontend_runtime || fail "Unable to install pinned frontend runtime"
-  load_ros
   ensure_uv
   check_command npm
   check_command ss

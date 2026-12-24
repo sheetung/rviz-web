@@ -2,10 +2,9 @@
  * ROS 原生 通信 Composable
  */
 
-import { ref, onUnmounted } from 'vue'
-import { useConnectionStore } from './useConnectionStore'
-import { debugLog } from '../utils/debug'
-
+import { ref, onScopeDispose } from 'vue'
+import { useConnectionStore } from './useConnectionStore.js'
+import { debugLog } from '../utils/debug.js'
 export function useRosClient() {
   const connectionStore = useConnectionStore()
   const subscribedTopics = ref(new Map())
@@ -19,23 +18,22 @@ export function useRosClient() {
   const subscribe = (topic, messageType, callback, options = {}) => {
     debugLog(`[useRosClient] 订阅请求: ${topic}, 连接状态: ${connectionStore.isConnected}`)
     
-    if (!connectionStore.isConnected) {
-      console.warn(`[useRosClient] ❌ 未连接到ROS 服务. 状态: ${connectionStore.connectionStatus}`)
-      return null
-    }
-    
-    const success = connectionStore.subscribeTopic(topic, messageType, callback, options)
+    // 登记订阅意图；由 Store 在首次握手和重连时发送，控制指令不走此队列。
+    // Distinct handles may share a topic (or even the same caller callback).
+    const handler = message => callback(message)
+    const success = connectionStore.subscribeTopic(topic, messageType, handler, options)
     debugLog(`[useRosClient] connectionStore.subscribeTopic返回:`, success)
     
     if (success) {
       const subscription = {
         topic,
         messageType,
-        callback,
+        callback: handler,
         timestamp: Date.now()
       }
       
-      subscribedTopics.value.set(topic, subscription)
+      if (!subscribedTopics.value.has(topic)) subscribedTopics.value.set(topic, new Map())
+      subscribedTopics.value.get(topic).set(handler, subscription)
       debugLog(`[useRosClient] ✅ 订阅成功: ${topic}`)
       return subscription
     } else {
@@ -49,30 +47,17 @@ export function useRosClient() {
    * @param {string|object} topicOrSubscription 主题名称或订阅对象
    */
   const unsubscribe = (topicOrSubscription) => {
-    let topic
-    let subscription
-    
-    if (typeof topicOrSubscription === 'string') {
-      topic = topicOrSubscription
-      subscription = subscribedTopics.value.get(topic)
-    } else if (topicOrSubscription && topicOrSubscription.topic) {
-      subscription = topicOrSubscription
-      topic = subscription.topic
-    } else {
-      console.error('[useRosClient] ❌ 无效的取消订阅参数:', topicOrSubscription)
-      return false
+    const byTopic = typeof topicOrSubscription === 'string'
+    const topic = byTopic ? topicOrSubscription : topicOrSubscription?.topic
+    const handles = subscribedTopics.value.get(topic)
+    if (!handles) return false
+    const handlers = byTopic ? handles.keys() : [topicOrSubscription.callback]
+    for (const handler of handlers) {
+      if (!handles.delete(handler)) return false
+      connectionStore.unsubscribeTopic(topic, handler)
     }
-    
-    if (subscription) {
-      debugLog(`[useRosClient] 取消订阅: ${topic}`)
-      const success = connectionStore.unsubscribeTopic(topic, subscription.callback)
-      subscribedTopics.value.delete(topic)
-      debugLog(`[useRosClient] ✅ 取消订阅成功: ${topic}`)
-      return success
-    } else {
-      console.warn(`[useRosClient] ⚠️ 未找到订阅: ${topic}`)
-      return false
-    }
+    if (!handles.size) subscribedTopics.value.delete(topic)
+    return true
   }
   
   /**
@@ -214,7 +199,7 @@ export function useRosClient() {
   }
   
   // 组件卸载时清理订阅
-  onUnmounted(() => {
+  onScopeDispose(() => {
     subscribedTopics.value.forEach((_, topic) => {
       unsubscribe(topic)
     })
@@ -222,6 +207,7 @@ export function useRosClient() {
   
   return {
     // 基础方法
+    initializeConnection: connectionStore.initializeConnection,
     subscribe,
     unsubscribe,
     publish,

@@ -122,19 +122,25 @@ class Ros1Adapter final : public RosAdapter {
         sink(converted(topic, [&] {
           if (message->getDataType() != type) throw std::invalid_argument("Publisher type differs from requested type");
           if (!decoder || definition != message->getMessageDefinition()) {
-            definition = message->getMessageDefinition(); decoder = std::make_shared<Ros1Dynamic>(type, definition);
+            auto next_definition = message->getMessageDefinition();
+            auto next_decoder = std::make_shared<Ros1Dynamic>(type, next_definition);
+            definition = std::move(next_definition);
+            decoder = std::move(next_decoder);
           }
           if (message->size() > max_frame_bytes) throw std::length_error("Serialized message exceeds limit");
           std::vector<uint8_t> bytes(message->size());
-          ros::serialization::OStream stream(bytes.data(), bytes.size()); message->write(stream);
+          if (!bytes.empty()) {
+            ros::serialization::OStream stream(bytes.data(), bytes.size());
+            message->write(stream);
+          }
           return encoder->encode(decoder->decode(bytes));
         }));
       });
     return std::make_shared<ros::Subscriber>(std::move(sub));
   }
   std::shared_ptr<ReplayStream> static_stream_ = std::make_shared<ReplayStream>();
-  std::shared_ptr<void> static_handle_;
   std::unique_ptr<ros::NodeHandle> node_;
+  std::shared_ptr<void> static_handle_;
   std::unique_ptr<ros::AsyncSpinner> spinner_;
 };
 std::shared_ptr<RosAdapter> make_adapter() { return std::make_shared<Ros1Adapter>(); }

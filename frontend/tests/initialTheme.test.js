@@ -1,30 +1,32 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import vm from 'node:vm'
+import test from 'node:test'
+import { initializeTheme } from '../src/utils/initialTheme.js'
 
-const source = readFileSync(new URL('../src/utils/initialTheme.js', import.meta.url), 'utf8')
-  .replace(/^import .*$/gm, '')
-  .replaceAll('import.meta.env', 'env')
-  .replace('export const initializeTheme', 'globalThis.initializeTheme')
-const startupConfig = readFileSync(new URL('../src/utils/startupConfig.js', import.meta.url), 'utf8')
-  .replace(/^export /gm, '')
-for (const socket of ['/ws/ros1', '/ws/ros2']) {
-  const calls = []
-  const document = { documentElement: { dataset: {}, classList: { remove() {} } } }
-  const context = vm.createContext({
-    env: { ROS_WS_URL: socket },
-    createApiBaseUrl: (...args) => { calls.push(args); return '/api/v1' },
-    document,
-    window: { location: { origin: 'http://localhost:3000' } },
-    localStorage: { getItem: () => null, setItem() {} },
-    AbortController, setTimeout, clearTimeout, console,
-    fetch: async url => {
-      assert.equal(url, '/api/v1/configs/default.rvizweb')
+for (const fallback of [undefined, 'gazebo.rvizweb']) {
+  test(`theme reads ${fallback || 'default'} even with storage disabled`, async t => {
+    const calls = []
+    const removed = []
+    const root = { dataset: {}, classList: { remove: name => removed.push(name) } }
+    const globals = ['document', 'window', 'localStorage', 'fetch']
+    for (const name of globals) {
+      const original = Object.getOwnPropertyDescriptor(globalThis, name)
+      t.after(() => {
+        if (original) Object.defineProperty(globalThis, name, original)
+        else delete globalThis[name]
+      })
+    }
+    globalThis.document = { documentElement: root }
+    globalThis.window = { location: { origin: 'http://localhost:3000' } }
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true, get() { throw new Error('Storage unavailable') }
+    })
+    globalThis.fetch = async url => {
+      calls.push(url)
       return { ok: true, json: async () => ({ config: { appearance: { theme: 'light' } } }) }
     }
+    await initializeTheme({ VITE_RVIZWEB_CONFIG: fallback })
+    assert.deepEqual(calls, ['/api/v1/configs/' + (fallback || 'default.rvizweb')])
+    assert.equal(root.dataset.theme, 'light')
+    assert.deepEqual(removed, ['theme-loading'])
   })
-  vm.runInContext(`${startupConfig}\n${source}`, context)
-  await context.initializeTheme()
-  assert.equal(calls[0].length, 2, 'Theme configuration must not use legacy ROS socket routing')
-  assert.equal(document.documentElement.dataset.theme, 'light')
 }

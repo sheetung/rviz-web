@@ -25,6 +25,7 @@ std::string json(const Json::Value& value);
 Json::Value parse(const std::string& text);
 FramePtr text_frame(const Json::Value& value);
 FramePtr pointcloud_frame(Json::Value metadata, const std::vector<uint8_t>& data);
+bool publishing_enabled();
 Json::Value capabilities(const std::string& middleware);
 bool supported_type(const std::string& type);
 

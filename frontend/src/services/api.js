@@ -4,15 +4,10 @@
  */
 
 import axios from 'axios'
-import { createApiBaseUrl } from '../utils/websocketUrl.js'
+import { apiBaseUrl } from '../utils/websocketUrl.js'
 
-// 创建 axios 实例
-const browserLocation = typeof window === 'undefined' ? null : window.location
 const api = axios.create({
-  baseURL: createApiBaseUrl(
-    browserLocation,
-    import.meta.env?.VITE_BACKEND_PUBLIC_URL
-  ),
+  baseURL: apiBaseUrl,
   timeout: 10000,
   headers: {
     'Content-Type': 'application/json'

@@ -1,4 +1,5 @@
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig } from 'vite'
+import { webAccess } from './server/access.js'
 import vue from '@vitejs/plugin-vue'
 import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
@@ -8,30 +9,31 @@ import { readFileSync } from 'node:fs'
 const frontendPackage = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
 const frontendVersion = frontendPackage.version || '0.0.0+unknown'
 
-export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, '..', '')
-  const appPort = Number(env.APP_PORT || 3000)
-  const rosWebSocketUrl = env.ROS_WS_URL ?? '/ws/ros2'
-  const backendPort = env.RVIZWEB_MANAGEMENT_PORT || '8000'
-  const nativeTarget = env.ROS_V2_PROXY_TARGET || 'http://127.0.0.1:8082'
-  const backendProxy = {
-    '/health': { target: `http://127.0.0.1:${backendPort}`, changeOrigin: true },
-    '/api/v2/ros': { target: nativeTarget, changeOrigin: false },
-    '/ws/v2/ros': { target: nativeTarget, ws: true, changeOrigin: false },
-    '/api': {
-      target: `http://127.0.0.1:${backendPort}`,
-      changeOrigin: true,
-      xfwd: true
-    }
+// Only the launcher reads .env. Expose the fallback workspace, not ROS paths or permissions.
+const access = process.env.WEB_ACCESS || 'local'
+const management = 'http://127.0.0.1:8000'
+const native = 'http://127.0.0.1:' + (process.env.RVIZWEB_BENCHMARK_PORT || '8082')
+const web = {
+  host: access === 'lan' ? '0.0.0.0' : '127.0.0.1',
+  port: Number(process.env.WEB_PORT || 3000),
+  strictPort: true,
+  cors: false,
+  proxy: {
+    '/health': { target: management },
+    '/api/v2/ros': { target: native },
+    '/ws/v2/ros': { target: native, ws: true },
+    '/api': { target: management }
   }
+}
 
-  return {
-  envDir: '..',
+export default defineConfig({
+  envDir: false,
   define: {
     'import.meta.env.VITE_FRONTEND_VERSION': JSON.stringify(frontendVersion),
-    'import.meta.env.ROS_WS_URL': JSON.stringify(rosWebSocketUrl)
+    'import.meta.env.VITE_RVIZWEB_CONFIG': JSON.stringify(process.env.RVIZWEB_CONFIG || 'default.rvizweb')
   },
   plugins: [
+    webAccess(access),
     vue(),
     AutoImport({
       resolvers: [ElementPlusResolver()],
@@ -42,20 +44,15 @@ export default defineConfig(({ mode }) => {
     })
   ],
   server: {
-    port: appPort,
+    ...web,
     watch: {
       usePolling: process.env.CHOKIDAR_USEPOLLING === 'true',
       interval: Number(process.env.CHOKIDAR_INTERVAL || 500)
-    },
-    proxy: backendProxy
+    }
   },
-  preview: {
-    port: appPort,
-    proxy: backendProxy
-  },
+  preview: web,
   build: {
     outDir: 'dist',
-    sourcemap: env.VITE_BUILD_SOURCEMAP === 'true',
     rollupOptions: {
       output: {
         manualChunks(id) {
@@ -74,6 +71,5 @@ export default defineConfig(({ mode }) => {
         }
       }
     }
-  }
   }
 })

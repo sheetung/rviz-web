@@ -102,13 +102,7 @@ rvizweb_configs/*.rvizweb
 rvizweb_configs/default.rvizweb
 ```
 
-`default.rvizweb` 只包含通用界面设置，不绑定具体机器人话题。可以为不同机器人或任务创建独立配置；选择启动配置时使用：
-
-```bash
-RVIZWEB_CONFIG=<name>.rvizweb ./start.sh local
-```
-
-启动脚本会检查配置文件是否存在以及是否使用 `.rvizweb` 后缀，然后通过 `VITE_RVIZWEB_CONFIG` 交给前端自动读取。
+网页上的话题、坐标系、视角和布局保存在 `.rvizweb`，不写入 `.env`。浏览器优先恢复最近一次成功加载或保存的工作区；首次打开或找不到它时，读取 `.env` 的 `RVIZWEB_CONFIG`，默认为 `default.rvizweb`。该文件必须存在于 `rvizweb_configs/`。
 
 保存配置采用同目录临时文件原子替换，覆盖和删除前的副本保存在 `rvizweb_configs/backups/`。后端会校验配置版本、结构、文件名和大小；读取旧配置时会自动迁移历史字段、移除已废弃的 3D 控制面板布局字段，并在修改前创建备份。无法识别的旧顶层字段会保存在 `extensions.legacy`，配置读取失败时前端保持当前状态不变。
 
@@ -171,62 +165,49 @@ DELETE /api/v1/video/sessions/{session_id}
 
 ## 启动
 
-首次使用前，先复制环境配置示例文件并根据实际情况修改：
+### 运行环境
+
+以下准备工作只需在运行 RVizWeb 的 Linux 设备上完成，其他电脑用浏览器访问即可。
+
+- 安装 ROS 1 或 ROS 2 及对应的 [C++ 依赖](../backend/README.md#构建)，只需准备其中一套。ROS 1 还需能连接到运行中的 Master。
+- 准备 Python 3.10–3.12、`curl`、`tar`、`xz`、`ss` 和 `setsid`。管理服务使用独立的 Python 环境。
+- `./start.sh sync` 检查 Node.js 和 npm，必要时下载到项目缓存。缺少 uv 或 FFmpeg 时，脚本会尝试安装，安装系统软件包可能需要管理员权限。
+
+### 第一次使用
 
 ```bash
-cd <your_workspace>/rviz-web
-cp .env.example .env
-# 通常只需修改 ROS_DOMAIN_ID；局域网访问时再设置 APP_HOST=0.0.0.0
+./start.sh init          # 输入 1 或 2；只生成配置，不安装或启动
+# 核对根目录的 .env
+./start.sh sync          # 安装依赖并完成构建与测试
+./start.sh               # 平时只需这一步
 ```
 
-项目升级后如果环境变量有调整，请重新复制 `.env.example`，再填写当前设备配置；
-旧变量不做兼容迁移。
+没有 `.env` 时，直接执行 `./start.sh` 或 `./start.sh sync` 也会先询问。自动部署可在空目录配置阶段执行 `./start.sh init ros1` 或 `./start.sh init ros2`，不需要输入。已有 `.env` 时，正常启动和同步不会重写；仅显式运行 `init` 并输入 `y`，才会备份为 `.env.backup-*` 后替换。切换环境时先停止服务，在未加载另一套 ROS 的终端重新同步并启动。旧字段不做迁移。
 
-后端使用 [uv](https://docs.astral.sh/uv/) 管理 Python 环境。首次安装或依赖变化后执行：
+### 设备配置：只编辑 .env
 
-```bash
-./start.sh sync
-```
+- **ROS 1**：[模板](../config/ros1.env)默认使用 Noetic。填写 `ROS_MASTER_URI`；远程通信时还要指定本机可达的 `ROS_IP` 或 `ROS_HOSTNAME`，二选一。
+- **ROS 2**：[模板](../config/ros2.env)默认使用 Humble。修改 `ROS_DOMAIN_ID` 与机器人一致。
+- **切换环境**：使用 `./start.sh init` 重新选择。不要同时填写两种 ROS 的网络参数；如果参数与 setup 实际加载的 ROS 不一致，脚本将停止并提示检查路径。
+- **工作空间**：`ROS_SETUP_PATHS` 从左到右先加载系统再加载同一发行版的工作空间。例如 `ROS_SETUP_PATHS="/opt/ros/humble/setup.bash /home/ubuntu/ws/install/setup.bash"`。ROS 1 工作空间一般使用 `devel/setup.bash`。只能填可信路径，不支持空格路径、变量展开或命令替换。
+- **网页**：`WEB_ACCESS=lan` 允许回环及私网来源（10/8、172.16/12、192.168/16），`local` 只监听本机。访问 `http://设备IP:3000/`；端口由 `WEB_PORT` 设置。开发模式 `./start.sh dev` 仅本机。浏览器自动通过同源代理连接；8000 和 8082 是内部回环端口，不对外开放。
+- **ROS 发布**：`ROS_PUBLISH_TOPIC_ALLOWLIST=` 为空或缺失时只读。如需发布，请仅填需要的绝对话题名，例如 `/goal_pose,/initialpose`，用逗号分隔。按钮是否可用还取决于支持的消息类型。所有允许访问的客户端共用同一发布范围。
 
-正常本地启动：
+ROS 只读不限制工作区保存、删除或相机连接。没有账户鉴权，仅在可信网络使用，不要将网页端口映射到公网或通过不受控的代理转发。按 `Ctrl+C` 停止服务。修改 `.env` 后重新启动，变量一行一项，注释单独成行，未知或重复字段会报错。
 
-```bash
-./start.sh local
-```
+### 按需追加的进阶参数
 
-不传参数时默认也是本地模式：
+| 参数 | 用途 |
+| --- | --- |
+| `LOG_ENABLED=true` | 默认关闭。启用后在 `logs/` 按启动时间保存各服务的日志 |
+| `ROS_SUBSCRIBE_TOPIC_ALLOWLIST` | 默认 `*`；逗号分隔的 glob，空值禁止全部订阅 |
+| `ROS1_AUTOSTART_MASTER=true` | 只允许启动回环地址上的 Master，需额外依赖，见 [ROS 1 指南](ros1-testing.md) |
+| `ROS_LOCALHOST_ONLY=1`、`RMW_IMPLEMENTATION` | ROS 2 的 DDS 隔离和中间件选择，与网页访问范围无关 |
+| `RVIZWEB_POINTCLOUD_TOPICS`、`RVIZWEB_POINTCLOUD_MAX_HZ`、`RVIZWEB_POINTCLOUD_VOXEL_SIZE`、`RVIZWEB_POINTCLOUD_CROP` | [点云限频、降采样和裁剪](backend-v2-stage5.md)，默认不处理 |
 
-```bash
-./start.sh
-```
+仅安装时需要的下载源不写在 `.env`。可在当前终端为 `./start.sh sync` 设置 `NODE_DOWNLOAD_URLS`（空格分隔的 HTTPS 源）、`NPM_CONFIG_REGISTRY` 或 `RVIZWEB_UV_INSTALL_INDEX`（仅在缺少 uv 时通过 pip 安装 uv）。
 
-### 部署范围
-
-Docker 部署暂时搁置，不提供 Docker 部署方法。当前使用本地启动；升级、发布包与回退见 [第四阶段部署说明](backend-v2-stage4.md)。
-
-正常模式会先执行前端生产构建，再用静态预览服务提供页面，不监视源码文件。开发前端并需要热更新时使用：
-
-```bash
-./start.sh dev
-```
-
-本地模式需要：
-
-- ROS 1 / ROS 2 的 C++ 开发环境、CMake、Boost.System 和 JsonCpp 可用
-- Node.js `^20.19.0` 或 `>=22.12.0`
-- Python 3.10–3.12
-- FFmpeg（用于把浏览器不支持的 RTSP 转为 MJPEG）
-- curl（若未安装 `uv`，启动脚本会通过官方安装脚本自动安装）
-
-启动脚本会读取项目根目录 `.env`，按 `ROS_WS_URL` 的版本后缀加载对应 ROS1/ROS2 环境，检查默认 `.rvizweb` 配置和端口，并等待前后端健康检查。`LOG_ENABLED` 默认为 `false`，此时输出只显示在终端，不写入 `logs/`；设为 `true` 时，每次启动会在 `logs/YYYYMMDD-HHMMSS/` 中分别创建 `start.log`、`native.log`、`backend.log` 和 `frontend.log`，且不覆盖历史目录。浏览器始终通过 `APP_HOST:APP_PORT` 访问；管理服务默认监听内部 `8000`、原生服务默认 `8082`，可分别配置。设置 `APP_HOST=0.0.0.0` 时，脚本会自动显示检测到的局域网地址。启动失败会立即退出；Ctrl+C 会停止整个前后端进程组。
-
-浏览器标签页和页面左上角标题可在 `.env` 中修改：
-
-```env
-VITE_APP_TITLE=RVizWeb
-```
-
-正常部署使用同源代理：`/ws/v2/ros` 与 `/api/v2/ros/*` 连接 C++，配置和视频连接 FastAPI。`ROS_WS_URL` 的 /ws/ros1、/ws/ros2 后缀只用于本地 ROS 环境选择。独立部署可设置 `VITE_ROS_V2_WS_URL`，修改后重新构建前端。
+### RTSP 相机
 
 
 点击点云视图工具栏中的相机监视器按钮后，会在按钮下方展开连接配置浮层。输入地址并连接，例如：
@@ -241,28 +222,7 @@ rtsp://192.168.1.66:8554/1
 
 “连接”会先等待后端取得有效视频首帧。只有探测成功才显示视频窗口；失败或无画面时不会创建空白窗口，而是通过页面系统消息报告具体错误。
 
-后端转流、并发和资源限制使用代码内置的系统参数，不从 `.env` 读取。
-项目维护者如需调整，应修改 `backend/management/app/core/config.py` 并重新部署。
-
-应用默认只监听 `127.0.0.1`。若要开放到局域网，只需设置 `APP_HOST=0.0.0.0`；
-启动脚本会自动推导代理目标、健康检查地址和允许的浏览器来源。应用本身不提供
-登录鉴权，应通过防火墙、可信局域网或 VPN 限制访问范围；不要把服务端口直接
-暴露到公网。
-
-ROS 发布默认只允许 `/goal_pose`、`/initialpose` 和 `/cmd_vel`。
-部署其他机器人话题时应在 `.env` 中显式扩展话题白名单。
-
-RTSP 默认禁止私网、回环、链路本地和保留地址。域名在策略校验后会固定到
-已验证的 IP，避免 FFmpeg 二次解析时发生 DNS 重绑定。
-
-默认 `ROS_WS_URL=/ws/ros2` 时，脚本会按 `.env` 中 `ROS2_SETUP_PATHS` 的顺序依次 source 各个 setup.bash 文件；改为 `/ws/ros1` 时使用 `ROS1_SETUP_PATHS`：
-
-```bash
-source /opt/ros/humble/setup.bash
-source <your_workspace>/install/setup.bash
-```
-
-独立运行三个服务见 [原生开发启动](../backend/README.md#开发启动)。
+局域网相机可以直接连接。后端解析域名并固定已通过校验的 IP，禁止回环、链路本地、组播和保留地址。转码参数、超时、并发和文件大小限制属于服务内部设置，不从 `.env` 读取。
 
 ## 常见问题
 
@@ -282,7 +242,7 @@ sudo sysctl fs.inotify.max_user_watches=524288
 sudo sysctl fs.inotify.max_user_instances=1024
 ```
 
-也可以在 `.env` 中使用 `CHOKIDAR_USEPOLLING=true` 轮询模式。正常的 `./start.sh` 不监听文件，不受该限制影响。
+`./start.sh dev` 默认使用轮询。正常的 `./start.sh` 不监听源码文件。
 
 ### Displays 没有话题
 

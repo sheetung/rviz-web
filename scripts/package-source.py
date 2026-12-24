@@ -12,17 +12,19 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = (
-    "README.md", "LICENSE", ".env.example", ".node-version", ".npm-version",
+    "README.md", "LICENSE", "config/ros1.env", "config/ros2.env", ".node-version", ".npm-version", ".gitattributes",
     "start.sh", "install.sh", "release.sh",
     "frontend/package.json", "frontend/package-lock.json", "frontend/index.html",
     "frontend/vite.config.js", "frontend/.eslintrc.cjs",
-    "backend/management/pyproject.toml", "backend/management/uv.lock",
+    "backend/management/pyproject.toml", "backend/management/uv.lock", "backend/management/.flake8",
+    "backend/tests/interfaces/CMakeLists.txt", "backend/tests/interfaces/package.xml",
+    "scripts/benchmarks/CMakeLists.txt", "scripts/benchmarks/fastdds-shm.xml",
     "backend/CMakeLists.txt", "backend/README.md", "backend/VERSION",
     "backend/include/rvizweb/version.hpp.in",
     "rvizweb_configs/default.rvizweb",
 )
 TREES = (
-    "frontend/src", "frontend/public", "frontend/tests", "backend/management/app", "backend/management/tests",
+    "frontend/src", "frontend/server", "frontend/public", "frontend/tests", "backend/management/app", "backend/management/tests",
     "backend/src", "backend/include", "backend/scripts", "backend/tests",
     "scripts",
 )
@@ -39,6 +41,8 @@ def source_files(root):
                 continue
             if path.is_file() and (path.suffix in EXTENSIONS or path.name in {"LICENSE", "NOTICE"}):
                 paths.add(relative)
+    paths.update(path.relative_to(root) for path in (root / "backend/tests/interfaces/msg").glob("*.msg"))
+    paths.update(path.relative_to(root) for path in (root / "frontend/public/flight-audio").glob("*.wav"))
     # Text documentation only; omit large benchmark datasets and screenshots.
     paths.update(path.relative_to(root) for path in (root / "docs").rglob("*.md"))
     for relative in sorted(paths):
@@ -73,8 +77,11 @@ def package(root, output, version):
             for relative in source_files(root):
                 path = root / relative
                 data = path.read_bytes()
+                script = path.suffix in {".sh", ".bash"}
+                if script or path.suffix == ".env" or path.name in {".node-version", ".npm-version", "VERSION"}:
+                    data = data.replace(b"\r\n", b"\n")
                 manifest["files"][relative.as_posix()] = hashlib.sha256(data).hexdigest()
-                add(relative.as_posix(), data, 0o755 if path.stat().st_mode & 0o111 else 0o644)
+                add(relative.as_posix(), data, 0o755 if script or path.stat().st_mode & 0o111 else 0o644)
             add("MANIFEST.json", (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode())
         checksums.write_text(f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n")
     except BaseException:

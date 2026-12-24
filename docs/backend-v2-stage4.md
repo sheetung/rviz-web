@@ -4,22 +4,22 @@
 
 ## 本地部署
 
-安装和启动仅编译 `.env` 选中的 ROS 版本：`ROS_WS_URL=/ws/ros2` 只构建 ROS 2，`/ws/ros1` 只构建 ROS 1。只需安装所选版本的依赖，不要求同时安装两套 ROS。
+只需安装所选 ROS 环境的依赖。脚本从 `ROS_SETUP_PATHS` 加载并识别版本。
 
 需要 Linux、C++17、CMake、Boost.System、JsonCpp、对应 ROS 的 C++ 开发包、Python 3.10–3.12、FFmpeg。Node / npm 版本由仓库固定，安装脚本负责检查。ROS 消息开发依赖见 [原生构建说明](../backend/README.md#构建)。
 
 ```bash
-cp .env.example .env    # 仅新安装；已有 .env 请保留
-# 编辑 ROS1_SETUP_PATHS / ROS2_SETUP_PATHS、ROS_WS_URL 及网络参数
+./start.sh init         # 选择 ROS 1 或 ROS 2
+# 编辑生成的 .env，核对 ROS_SETUP_PATHS 与网络参数
 ./start.sh sync
 ./start.sh
 ```
 
-- ROS2：`ROS_WS_URL=/ws/ros2`，设置对应 setup 路径与 ROS_DOMAIN_ID。
-- ROS1：`ROS_WS_URL=/ws/ros1`，设置 setup 路径、ROS_MASTER_URI 和本机 ROS_IP；默认连接已有 Master。
+- ROS 2：`./start.sh init ros2`，设置 `ROS_DOMAIN_ID`。
+- ROS 1：`./start.sh init ros1`，设置 `ROS_MASTER_URI` 和本机 `ROS_IP`；默认连接已有 Master。
 - FastAPI 不再要求导入 rospy/rclpy。自动启动 ROS1 Master 和 Python 演示脚本另需兼容的 ROS Python 包。
 - 订阅自定义消息时，追加同版本工作空间 setup。ROS2 需要消息 C++ introspection 支持库。
-- 网页默认 3000，内部管理服务 8000、原生服务 8082；用 APP_PORT、RVIZWEB_MANAGEMENT_PORT、RVIZWEB_NATIVE_PORT 调整。
+- `WEB_ACCESS=lan` 默认允许本机和局域网，`local` 仅本机。`WEB_PORT` 默认 3000；内部端口 8000、8082 不对外开放。
 - 日常启动只增量构建原生主程序，复用 CMake 配置；首次构建或 ROS 构建环境变化时重新配置。完整构建与测试使用 `./start.sh sync` 或 `backend/scripts/build.sh`。
 - 启动检查直接服务及网页代理链路；任一子服务退出会终止整组进程，Ctrl+C 同样清理。
 
@@ -34,9 +34,7 @@ python3 scripts/check-deployment.py --url http://127.0.0.1:3000 --middleware ros
 
 `.rvizweb` 格式没有因后端切换而另起一套；继续使用现有配置加载、字段迁移、未知字段保留及备份机制。已有 TF、Displays、曲线、相机、布局和目标话题设置可沿用。
 
-升级前停止当前进程，备份整个 `rvizweb_configs/` 和 `.env`。在新目录解压新版源码，将备份复制到新目录，运行 `./start.sh sync` 后启动。不要解压覆盖正在运行的目录，也不要用示例配置覆盖用户配置。备份中可能包含视频凭据，应只保存在本机受控目录。
-
-`ROS_WS_URL` 保留为 ROS 环境选择值；旧 v1 选择项不再提供后端切换。自定义目标话题仍需加入 `ROS_PUBLISH_TOPIC_ALLOWLIST`。首次打开旧页面请刷新，避免旧前端继续请求历史 WebSocket 路径。
+升级前停止当前进程并备份 `rvizweb_configs/` 与 `.env`。在新目录恢复工作区，运行 `./start.sh init`，按新模板填写设备参数；不兼容旧环境字段。默认只读，发布目标需明确设置 `ROS_PUBLISH_TOPIC_ALLOWLIST`。执行 `./start.sh sync` 后启动。
 
 ## 源码发布包
 

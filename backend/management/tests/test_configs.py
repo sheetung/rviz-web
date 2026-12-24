@@ -30,8 +30,7 @@ def config_storage(tmp_path, monkeypatch):
     return config_dir, backup_dir, settings
 
 
-@pytest.mark.asyncio
-async def test_save_uses_atomic_replace_and_leaves_no_temp_file(
+def test_save_uses_atomic_replace_and_leaves_no_temp_file(
     config_storage, monkeypatch
 ):
     config_dir, _, _ = config_storage
@@ -44,7 +43,7 @@ async def test_save_uses_atomic_replace_and_leaves_no_temp_file(
 
     monkeypatch.setattr(configs.os, "replace", tracked_replace)
 
-    result = await configs.save_config("flight", _payload())
+    result = configs.save_config("flight", _payload())
 
     saved = configs._read_validated(config_dir / "flight.rvizweb")
     assert result.name == "flight.rvizweb"
@@ -56,11 +55,10 @@ async def test_save_uses_atomic_replace_and_leaves_no_temp_file(
     assert not list(config_dir.glob(".flight.rvizweb.*"))
 
 
-@pytest.mark.asyncio
-async def test_get_config_returns_file_modification_time(config_storage):
-    await configs.save_config("flight", _payload())
+def test_get_config_returns_file_modification_time(config_storage):
+    configs.save_config("flight", _payload())
 
-    result = await configs.get_config("flight")
+    result = configs.get_config("flight")
 
     assert result.name == "flight.rvizweb"
     assert result.modified_at.tzinfo is not None
@@ -69,18 +67,17 @@ async def test_get_config_returns_file_modification_time(config_storage):
     )
 
 
-@pytest.mark.asyncio
-async def test_overwrite_and_delete_create_backups(config_storage):
+def test_overwrite_and_delete_create_backups(config_storage):
     config_dir, backup_dir, _ = config_storage
 
-    await configs.save_config("flight", _payload("map"))
-    await configs.save_config("flight", _payload("odom"))
+    configs.save_config("flight", _payload("map"))
+    configs.save_config("flight", _payload("odom"))
 
     overwrite_backups = list(backup_dir.glob("flight.*.rvizweb.bak"))
     assert len(overwrite_backups) == 1
     assert configs._read_validated(overwrite_backups[0]).config.fixedFrame == "map"
 
-    result = await configs.delete_config("flight")
+    result = configs.delete_config("flight")
 
     assert result == {"name": "flight.rvizweb", "status": "deleted"}
     assert not (config_dir / "flight.rvizweb").exists()
@@ -106,9 +103,8 @@ def test_symlink_config_is_rejected(config_storage):
     assert error.value.status_code == 400
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("chart_collapsed", [True, False])
-async def test_theme_and_collapsed_panels_round_trip(config_storage, chart_collapsed):
+def test_theme_and_collapsed_panels_round_trip(config_storage, chart_collapsed):
     config_dir, _, _ = config_storage
     payload = configs.ConfigPayload(
         name="light.rvizweb",
@@ -123,7 +119,7 @@ async def test_theme_and_collapsed_panels_round_trip(config_storage, chart_colla
         ),
     )
 
-    await configs.save_config("light", payload)
+    configs.save_config("light", payload)
     saved = configs._read_validated(config_dir / "light.rvizweb")
 
     assert saved.config.appearance.theme == "light"
@@ -131,8 +127,7 @@ async def test_theme_and_collapsed_panels_round_trip(config_storage, chart_colla
     assert saved.config.layout.collapsedPanels == {"settings": False, "chart": chart_collapsed}
 
 
-@pytest.mark.asyncio
-async def test_rtsp_video_settings_round_trip(config_storage):
+def test_rtsp_video_settings_round_trip(config_storage):
     config_dir, _, _ = config_storage
     payload = configs.ConfigPayload(
         name="camera.rvizweb",
@@ -152,7 +147,7 @@ async def test_rtsp_video_settings_round_trip(config_storage):
         ),
     )
 
-    await configs.save_config("camera", payload)
+    configs.save_config("camera", payload)
     saved = configs._read_validated(config_dir / "camera.rvizweb")
 
     assert saved.config.video.sourceUrl == "rtsp://192.168.1.66:8554/1"
@@ -176,8 +171,7 @@ def test_unknown_top_level_config_fields_are_rejected(config_storage):
         )
 
 
-@pytest.mark.asyncio
-async def test_get_config_repairs_legacy_fields_and_preserves_unknown_data(
+def test_get_config_repairs_legacy_fields_and_preserves_unknown_data(
     config_storage,
 ):
     config_dir, backup_dir, _ = config_storage
@@ -216,7 +210,7 @@ async def test_get_config_repairs_legacy_fields_and_preserves_unknown_data(
         encoding="utf-8",
     )
 
-    result = await configs.get_config("legacy")
+    result = configs.get_config("legacy")
 
     assert result.repaired is True
     assert result.name == "legacy.rvizweb"
@@ -236,13 +230,12 @@ async def test_get_config_repairs_legacy_fields_and_preserves_unknown_data(
     assert "fixed_frame" not in repaired_document["config"]
     assert "controller" not in repaired_document["config"]["layout"]["panelHeights"]
 
-    second_result = await configs.get_config("legacy")
+    second_result = configs.get_config("legacy")
     assert second_result.repaired is False
     assert len(list(backup_dir.glob("legacy.*.rvizweb.bak"))) == 1
 
 
-@pytest.mark.asyncio
-async def test_robot_model_visibility_round_trip(config_storage):
+def test_robot_model_visibility_round_trip(config_storage):
     config_dir, _, _ = config_storage
     payload = configs.ConfigPayload(
         name="robot-model.rvizweb",
@@ -256,7 +249,7 @@ async def test_robot_model_visibility_round_trip(config_storage):
         ),
     )
 
-    await configs.save_config("robot-model", payload)
+    configs.save_config("robot-model", payload)
     saved = configs._read_validated(config_dir / "robot-model.rvizweb")
 
     assert saved.config.position.odomTopic == "/robot/odom"

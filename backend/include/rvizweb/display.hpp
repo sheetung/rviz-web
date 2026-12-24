@@ -89,21 +89,28 @@ class DisplayEncoder {
 class ReplayStream {
  public:
   std::shared_ptr<void> attach(Sink sink) {
-    auto slot = std::make_shared<Sink>(std::move(sink));
-    std::lock_guard<std::mutex> guard(mutex_);
+    auto slot = std::make_shared<LatestSink>(std::move(sink));
+    std::unique_lock<std::mutex> guard(mutex_);
     sinks_.erase(std::remove_if(sinks_.begin(), sinks_.end(), [](const auto& s) { return s.expired(); }), sinks_.end());
     sinks_.push_back(slot);
-    if (last_) (*slot)(last_);
+    const auto snapshot = last_;
+    const auto sequence = sequence_;
+    guard.unlock();
+    if (snapshot) slot->deliver(sequence, snapshot);
     return slot;
   }
   void publish(FramePtr frame) {
-    std::lock_guard<std::mutex> guard(mutex_);
+    std::unique_lock<std::mutex> guard(mutex_);
     if (!frame->conversion_error && !frame->throttled) last_ = frame;
-    for (const auto& weak : sinks_) if (auto sink = weak.lock()) (*sink)(frame);
+    const auto sequence = ++sequence_;
+    const auto sinks = sinks_;
+    guard.unlock();
+    for (const auto& weak : sinks) if (auto sink = weak.lock()) sink->deliver(sequence, frame);
   }
  private:
   std::mutex mutex_;
   FramePtr last_;
-  std::vector<std::weak_ptr<Sink>> sinks_;
+  uint64_t sequence_ = 0;
+  std::vector<std::weak_ptr<LatestSink>> sinks_;
 };
 } // namespace rvizweb

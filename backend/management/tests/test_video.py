@@ -18,8 +18,6 @@ def _settings(**overrides):
         "rtsp_max_sessions": 4,
         "rtsp_max_streams": 4,
         "rtsp_max_streams_per_session": 1,
-        "rtsp_allow_private_networks": True,
-        "rtsp_allowed_hosts": "",
         "ffmpeg_path": "ffmpeg",
     }
     values.update(overrides)
@@ -28,10 +26,12 @@ def _settings(**overrides):
 
 @pytest.fixture(autouse=True)
 def clear_video_state():
+    video._pending_streams.clear()
     video._video_sessions.clear()
     video._active_stream_processes.clear()
     video._pending_probes = 0
     yield
+    video._pending_streams.clear()
     video._video_sessions.clear()
     video._active_stream_processes.clear()
     video._pending_probes = 0
@@ -76,22 +76,88 @@ def test_non_rtsp_source_is_rejected():
         video._validated_rtsp_url("http://192.168.1.66/video")
 
 
-@pytest.mark.asyncio
-async def test_private_rtsp_destination_is_blocked_by_default():
-    with pytest.raises(ValueError, match="私网地址未被系统策略允许"):
-        await video._validated_rtsp_destination(
-            _settings(rtsp_allow_private_networks=False),
-            "rtsp://192.168.1.66/live",
-        )
+def test_rejects_control_characters_before_process_creation():
+    with pytest.raises(ValueError):
+        video._validated_rtsp_url("rtsp://camera.invalid/stream\x00")
 
 
 @pytest.mark.asyncio
-async def test_loopback_rtsp_destination_is_blocked_even_when_private_is_enabled():
+async def test_deletion_during_launch_releases_slot_and_process(monkeypatch):
+    monkeypatch.setattr(video, "get_settings", _settings)
+    monkeypatch.setattr(video.shutil, "which", lambda _: "/usr/bin/ffmpeg")
+    video._video_sessions["test"] = ("rtsp://camera.invalid/live", float("inf"))
+    started, proceed = asyncio.Event(), asyncio.Event()
+    process = object()
+
+    async def launch(*args, **kwargs):
+        started.set()
+        await proceed.wait()
+        return process
+
+    stop = AsyncMock()
+    monkeypatch.setattr(video.asyncio, "create_subprocess_exec", launch)
+    monkeypatch.setattr(video, "_stop_process", stop)
+    opening = asyncio.create_task(video.stream_video("test", None))
+    await asyncio.wait_for(started.wait(), 1)
+    with pytest.raises(video.HTTPException) as busy:
+        await asyncio.wait_for(video.stream_video("test", None), 1)
+    assert busy.value.status_code == 429
+    await asyncio.wait_for(video.delete_video_session("test"), 1)
+    proceed.set()
+    with pytest.raises(video.HTTPException) as gone:
+        await opening
+    assert gone.value.status_code == 404
+    stop.assert_awaited_once_with(process)
+    assert not video._active_stream_processes and not video._pending_streams
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("disconnect", [True, False])
+async def test_response_cleanup_on_early_disconnect_or_idle(monkeypatch, disconnect):
+    monkeypatch.setattr(video, "get_settings", _settings)
+    monkeypatch.setattr(video.shutil, "which", lambda _: "/usr/bin/ffmpeg")
+    video._video_sessions["test"] = ("rtsp://camera.invalid/live", float("inf"))
+    process = AsyncMock()
+    process.stderr.readline.return_value = b""
+    stop = AsyncMock()
+    read = AsyncMock(side_effect=[b"frame", asyncio.TimeoutError()])
+    monkeypatch.setattr(video, "_stop_process", stop)
+    monkeypatch.setattr(video, "_read_jpeg_frame", read)
+    monkeypatch.setattr(video.asyncio, "create_subprocess_exec", AsyncMock(return_value=process))
+    request = AsyncMock()
+    request.is_disconnected.return_value = False
+    response = await video.stream_video("test", request)
+
+    async def send(_message):
+        if disconnect:
+            raise RuntimeError("closed before iteration")
+
+    scope = {"type": "http", "asgi": {"spec_version": "2.4"}}
+    if disconnect:
+        with pytest.raises(RuntimeError, match="closed before iteration"):
+            await response(scope, AsyncMock(), send)
+    else:
+        await response(scope, AsyncMock(), send)
+    assert read.await_count == (1 if disconnect else 2)
+    stop.assert_awaited_once_with(process)
+    assert not video._active_stream_processes and not video._pending_streams
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("host", ["192.168.1.66", "10.0.3.4", "172.31.1.9", "[fd00::12]"])
+async def test_local_cameras_work_without_overrides(host):
+    url = f"rtsp://{host}/live"
+    assert await video._validated_rtsp_destination(url) == url
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("host", [
+    "127.0.0.1", "0.0.0.0", "169.254.169.254", "224.1.2.3", "192.0.2.1",
+    "[::1]", "[::ffff:127.0.0.1]", "[fe80::1]", "[ff02::1]",
+])
+async def test_rejects_special_camera_destinations(host):
     with pytest.raises(ValueError, match="不允许访问"):
-        await video._validated_rtsp_destination(
-            _settings(rtsp_allow_private_networks=True),
-            "rtsp://127.0.0.1/live",
-        )
+        await video._validated_rtsp_destination(f"rtsp://{host}/live")
 
 
 @pytest.mark.asyncio
@@ -113,7 +179,6 @@ async def test_rtsp_domain_is_pinned_to_the_validated_address(monkeypatch):
     )
 
     destination = await video._validated_rtsp_destination(
-        _settings(rtsp_allow_private_networks=False),
         "rtsp://user:secret@camera.example:8554/live?profile=1",
     )
 

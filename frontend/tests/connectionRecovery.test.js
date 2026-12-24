@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { effectScope } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
+import { useRosClient } from '../src/composables/useRosClient.js'
 import { useConnectionStore } from '../src/composables/useConnectionStore.js'
 
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve() }
@@ -42,6 +44,33 @@ const harness = async run => {
   finally { store.disconnect(); await flush(); for (const name of names) globalThis[name] = originals[name] }
 }
 
+test('a display registered before hello survives reconnect; removed displays do not replay', () => harness(async ({ store, sockets }) => {
+  const scope = effectScope()
+  const client = scope.run(useRosClient)
+  const received = []
+  const type = 'nav_msgs/msg/Odometry'
+  const subscription = client.subscribe('/odom', type, msg => received.push(msg.n))
+  assert.ok(subscription)
+  const removed = client.subscribe('/removed', type, () => {})
+  client.unsubscribe(removed)
+  await client.initializeConnection()
+  assert.equal(sockets[0].sent.length, 0)
+  for (let i = 0; i < 2; i++) {
+    if (i) await store.reconnect()
+    const socket = sockets[i]
+    socket.ready()
+    await flush()
+    const subscriptions = socket.sent.filter(m => m.method === 'topics.subscribe')
+    assert.deepEqual(subscriptions.map(s => s.params.topic), ['/odom'])
+    socket.reply(subscriptions[0])
+    await flush()
+    socket.receive({ version: 2, event: 'topic.message', topic: '/odom', msg: { n: i } })
+  }
+  assert.deepEqual(received, [0, 1])
+  scope.stop()
+  assert.equal(sockets[1].last('topics.unsubscribe').params.topic, '/odom')
+}))
+
 test('recovers desired subscriptions but never republishes a command after lost acknowledgement', () => harness(async ({ store, sockets, timer }) => {
   await store.connect(); const first = sockets[0]; first.ready(); await flush()
   const seen = []
@@ -77,6 +106,50 @@ test('unsubscribe during subscribe and resubscribe during unsubscribe converge w
   store.unsubscribeTopic('/a', handler)
   socket.reply(socket.last('topics.unsubscribe')); await flush()
   assert.deepEqual(store.subscribedTopics, [])
+}))
+
+test('each scope releases all its handles without removing a shared display', () => harness(async ({ store, sockets }) => {
+  const first = effectScope(), second = effectScope()
+  const scene = first.run(useRosClient), chart = second.run(useRosClient)
+  const seen = []
+  const track = msg => seen.push(msg.n)
+  const type = 'nav_msgs/msg/Odometry'
+  scene.subscribe('/odom', type, track)
+  const extra = scene.subscribe('/odom', type, () => seen.push('extra'))
+  chart.subscribe('/odom', type, track)
+  await store.connect(); const socket = sockets[0]; socket.ready(); await flush()
+  socket.reply(socket.last('topics.subscribe')); await flush()
+  const emit = n => socket.receive({ version: 2, event: 'topic.message', topic: '/odom', msg: { n } })
+  emit(1)
+  assert.ok(scene.unsubscribe({ ...extra }))
+  assert.equal(scene.unsubscribe(extra), false)
+  emit(2)
+  first.stop()
+  emit(3)
+  assert.deepEqual(seen, [1, 'extra', 1, 2, 2, 3])
+  assert.equal(socket.last('topics.unsubscribe'), undefined)
+  second.stop()
+  assert.equal(socket.last('topics.unsubscribe').params.topic, '/odom')
+  assert.equal(socket.sent.filter(m => m.method === 'topics.subscribe').length, 1)
+}))
+
+test('accept early snapshots, discard in-flight frames from the previous subscription', () => harness(async ({ store, sockets }) => {
+  await store.connect(); const socket = sockets[0]; socket.ready(); await flush()
+  const seen = []
+  const handler = msg => seen.push(msg.n)
+  const deliver = n => socket.receive({ version: 2, event: 'topic.message', topic: '/a', msg: { n } })
+  store.subscribeTopic('/a', 'std_msgs/msg/Float64', handler)
+  deliver(1)
+  socket.reply(socket.last('topics.subscribe')); await flush()
+  store.unsubscribeTopic('/a', handler)
+  deliver(2)
+  store.subscribeTopic('/a', 'std_msgs/msg/Float64', handler)
+  deliver(3)
+  socket.reply(socket.last('topics.unsubscribe')); await flush()
+  deliver(4)
+  socket.reply(socket.last('topics.subscribe')); await flush()
+  deliver(5)
+  assert.deepEqual(seen, [1, 4, 5])
 }))
 
 test('old subscribe cleanup cannot delete the new generation request; manual reconnect retains callbacks', () => harness(async ({ store, sockets }) => {

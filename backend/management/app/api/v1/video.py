@@ -49,9 +49,12 @@ _video_sessions: dict[str, tuple[str, float]] = {}
 _active_stream_processes: dict[str, set[asyncio.subprocess.Process]] = {}
 _video_state_lock = asyncio.Lock()
 _pending_probes = 0
+_pending_streams: dict[str, int] = {}
 
 
 def _validated_rtsp_url(value: str) -> str:
+    if any(ord(c) < 32 or ord(c) == 127 for c in value):
+        raise ValueError("网络流地址不能包含控制字符")
     url = value.strip()
     parsed = urlsplit(url)
     try:
@@ -95,18 +98,17 @@ def _redact_rtsp_details(detail: str, source_url: str) -> str:
     return RTSP_URL_IN_TEXT.sub("<RTSP source>", redacted)
 
 
-async def _validated_rtsp_destination(settings: Settings, value: str) -> str:
-    """解析最终目标地址，避免 FFmpeg 被用作内网探测器。"""
+# is_private also includes special-use addresses on several Python releases.
+_CAMERA_LAN = tuple(ipaddress.ip_network(network) for network in (
+    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7",
+))
+
+
+async def _validated_rtsp_destination(value: str) -> str:
+    """允许普通相机和局域网相机；禁止回环、链路本地及其他特殊用途地址。"""
     url = _validated_rtsp_url(value)
     parsed = urlsplit(url)
     hostname = (parsed.hostname or "").rstrip(".").lower()
-    allowed_hosts = {
-        item.strip().rstrip(".").lower()
-        for item in settings.rtsp_allowed_hosts.split(",")
-        if item.strip()
-    }
-    explicitly_allowed = hostname in allowed_hosts
-
     try:
         resolved = {ipaddress.ip_address(hostname)}
     except ValueError:
@@ -128,20 +130,12 @@ async def _validated_rtsp_destination(settings: Settings, value: str) -> str:
     if not resolved:
         raise ValueError(f"RTSP 主机没有可用地址: {hostname}")
 
+    # Apply IPv4 policy consistently, including on older Python releases.
+    resolved = {getattr(ip, "ipv4_mapped", None) or ip for ip in resolved}
     for address in resolved:
-        if explicitly_allowed:
+        if any(address in network for network in _CAMERA_LAN):
             continue
-        if (
-            address.is_loopback
-            or address.is_link_local
-            or address.is_multicast
-            or address.is_unspecified
-            or address.is_reserved
-        ):
-            raise ValueError(f"RTSP 目标地址不允许访问: {address}")
-        if address.is_private and not settings.rtsp_allow_private_networks:
-            raise ValueError("RTSP 私网地址未被系统策略允许")
-        if not address.is_private and not address.is_global:
+        if not address.is_global or address.is_multicast or address.is_reserved:
             raise ValueError(f"RTSP 目标地址不允许访问: {address}")
     # 即使域名第一次解析到了公网地址，也不能让 FFmpeg 再次解析并被
     # DNS rebinding 引导到内网。数字地址会被规范化为等价 URL。
@@ -268,7 +262,8 @@ async def _stop_process(process: asyncio.subprocess.Process) -> None:
     try:
         await asyncio.wait_for(process.wait(), timeout=2)
     except asyncio.TimeoutError:
-        process.kill()
+        with contextlib.suppress(ProcessLookupError):
+            process.kill()
         await process.wait()
 
 
@@ -404,7 +399,7 @@ async def create_video_session(
         raise HTTPException(status_code=503, detail=status.detail)
 
     try:
-        source_url = await _validated_rtsp_destination(settings, payload.source_url)
+        source_url = await _validated_rtsp_destination(payload.source_url)
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
 
@@ -413,14 +408,13 @@ async def create_video_session(
         if len(_video_sessions) + _pending_probes >= settings.rtsp_max_sessions:
             raise HTTPException(status_code=429, detail="RTSP 视频会话数量已达上限")
         _pending_probes += 1
-    for expired_id in expired_ids:
-        await _stop_session_streams(expired_id)
-
     try:
+        for expired_id in expired_ids:
+            await _stop_session_streams(expired_id)
         try:
             await _probe_rtsp_source(settings, source_url)
-        except (FileNotFoundError, OSError) as error:
-            raise HTTPException(status_code=503, detail=str(error)) from error
+        except OSError as error:
+            raise HTTPException(status_code=503, detail="无法启动视频探测进程") from error
         except RuntimeError as error:
             logger.warning("RTSP source probe failed: %s", error)
             raise HTTPException(
@@ -454,37 +448,62 @@ async def delete_video_session(session_id: str) -> dict[str, str]:
     return {"status": "deleted"}
 
 
+class _VideoResponse(StreamingResponse):
+    """Own the process even if the response fails before the first iteration."""
+
+    def __init__(self, *args, cleanup, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._cleanup = cleanup
+
+    async def __call__(self, scope, receive, send):
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            await asyncio.shield(self._cleanup())
+
+
 @router.get("/video/stream/{session_id}")
 async def stream_video(session_id: str, request: Request) -> StreamingResponse:
     settings = get_settings()
     async with _video_state_lock:
         expired_ids = _clear_expired_sessions()
-        session = _video_sessions.get(session_id)
     for expired_id in expired_ids:
         await _stop_session_streams(expired_id)
-    if session is None:
-        raise HTTPException(status_code=404, detail="RTSP 视频会话不存在或已过期")
-    source_url, _ = session
 
+    # Reserve under the lock, but never hold the lock across process creation.
     async with _video_state_lock:
-        total_streams = sum(
-            len(processes) for processes in _active_stream_processes.values()
-        )
-        session_streams = len(_active_stream_processes.get(session_id, set()))
-        if total_streams >= settings.rtsp_max_streams:
+        session = _video_sessions.get(session_id)
+        if not session or session[1] <= time.monotonic():
+            raise HTTPException(status_code=404, detail="RTSP 视频会话不存在或已过期")
+        source_url, _ = session
+        total = sum(map(len, _active_stream_processes.values())) + sum(_pending_streams.values())
+        pending = _pending_streams.get(session_id, 0)
+        active = len(_active_stream_processes.get(session_id, ()))
+        if total >= settings.rtsp_max_streams:
             raise HTTPException(status_code=429, detail="RTSP 转码进程数量已达上限")
-        if session_streams >= settings.rtsp_max_streams_per_session:
+        if active + pending >= settings.rtsp_max_streams_per_session:
             raise HTTPException(status_code=429, detail="该 RTSP 会话已有活动视频流")
-        try:
-            process = await asyncio.create_subprocess_exec(
-                *_build_ffmpeg_command(settings, source_url),
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-        except (FileNotFoundError, OSError, ValueError) as error:
-            raise HTTPException(status_code=503, detail=str(error)) from error
-        _register_stream_process(session_id, process)
+        _pending_streams[session_id] = pending + 1
 
+    try:
+        process = await asyncio.create_subprocess_exec(
+            *_build_ffmpeg_command(settings, source_url),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+    except (OSError, ValueError) as error:
+        raise HTTPException(status_code=503, detail="无法启动视频转码进程") from error
+    finally:
+        # Single event loop: no await between releasing the slot and registration.
+        _pending_streams[session_id] -= 1
+        if not _pending_streams[session_id]:
+            _pending_streams.pop(session_id)
+
+    current = _video_sessions.get(session_id)
+    if not current or current[1] <= time.monotonic() or current[0] != source_url:
+        await _stop_process(process)
+        raise HTTPException(status_code=404, detail="RTSP 视频会话已关闭")
+    _register_stream_process(session_id, process)
     if process.stdout is None or process.stderr is None:
         await _stop_process(process)
         _unregister_stream_process(session_id, process)
@@ -494,6 +513,15 @@ async def stream_video(session_id: str, request: Request) -> StreamingResponse:
     stderr_task = asyncio.create_task(_collect_stderr(process.stderr, stderr_messages))
     buffer = bytearray()
 
+    async def cleanup():
+        try:
+            await _stop_process(process)
+        finally:
+            _unregister_stream_process(session_id, process)
+            stderr_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await stderr_task
+
     try:
         first_frame = await _read_jpeg_frame(
             process.stdout,
@@ -501,17 +529,10 @@ async def stream_video(session_id: str, request: Request) -> StreamingResponse:
             settings.rtsp_startup_timeout,
         )
     except asyncio.CancelledError:
-        await _stop_process(process)
-        _unregister_stream_process(session_id, process)
-        stderr_task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await stderr_task
+        await asyncio.shield(cleanup())
         raise
-    except (asyncio.TimeoutError, RuntimeError) as error:
-        await _stop_process(process)
-        _unregister_stream_process(session_id, process)
-        with contextlib.suppress(asyncio.CancelledError):
-            await stderr_task
+    except (asyncio.TimeoutError, RuntimeError, OSError) as error:
+        await cleanup()
         reason = stderr_messages[-1] if stderr_messages else str(error)
         reason = _redact_rtsp_details(reason, source_url)
         logger.warning("RTSP stream startup failed: %s", reason)
@@ -521,30 +542,21 @@ async def stream_video(session_id: str, request: Request) -> StreamingResponse:
         ) from error
 
     async def generate_frames():
-        try:
+        _touch_video_session(session_id, settings.rtsp_session_ttl)
+        yield _multipart_frame(first_frame)
+        while not await request.is_disconnected():
+            try:
+                frame = await _read_jpeg_frame(
+                    process.stdout, buffer, settings.rtsp_startup_timeout
+                )
+            except (asyncio.TimeoutError, RuntimeError, OSError):
+                break
             _touch_video_session(session_id, settings.rtsp_session_ttl)
-            yield _multipart_frame(first_frame)
-            while not await request.is_disconnected():
-                try:
-                    frame = await _read_jpeg_frame(process.stdout, buffer, 2.0)
-                except asyncio.TimeoutError:
-                    if process.returncode is not None:
-                        break
-                    continue
-                except RuntimeError:
-                    break
-                _touch_video_session(session_id, settings.rtsp_session_ttl)
-                yield _multipart_frame(frame)
-        except asyncio.CancelledError:
-            raise
-        finally:
-            await _stop_process(process)
-            _unregister_stream_process(session_id, process)
-            with contextlib.suppress(asyncio.CancelledError):
-                await stderr_task
+            yield _multipart_frame(frame)
 
-    return StreamingResponse(
+    return _VideoResponse(
         generate_frames(),
+        cleanup=cleanup,
         media_type=f"multipart/x-mixed-replace; boundary={MJPEG_BOUNDARY}",
         headers={
             "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",

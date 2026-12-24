@@ -14,6 +14,7 @@
 #include <iostream>
 #include <thread>
 #include <regex>
+#include <unordered_set>
 
 namespace rvizweb {
 
@@ -88,7 +89,14 @@ class Ros2Adapter final : public RosAdapter {
     static const std::regex canonical("[A-Za-z][A-Za-z0-9_]*/msg/[A-Za-z][A-Za-z0-9_]*");
     if (type.size() > 256 || !std::regex_match(type, canonical)) return false;
     if (type == "sensor_msgs/msg/PointCloud2" || type == "nav_msgs/msg/Odometry") return true;
-    try { Ros2Dynamic probe(type); return true; } catch (...) { return false; }
+    // Only the I/O thread probes types. Cache successful probes, not graph
+    // entries: new topics and newly installed message packages stay visible.
+    if (supported_types_.count(type)) return true;
+    try {
+      Ros2Dynamic probe(type);
+      if (supported_types_.size() < 256) supported_types_.insert(type);
+      return true;
+    } catch (const std::exception&) { return false; }
   }
   std::shared_ptr<void> subscribe(const std::string& topic, const std::string& type,
                                   const std::string& reliability, const std::string& durability, Sink sink) override {
@@ -136,9 +144,12 @@ class Ros2Adapter final : public RosAdapter {
     return std::make_shared<Ros2Publisher>(node_, topic, type);
   }
   void stop() override {
+    if (!executor_) return;
     running_ = false;
-    executor_->cancel();
+    if (rclcpp::ok()) executor_->cancel();
     if (thread_.joinable()) thread_.join();
+    static_handle_.reset();
+    executor_.reset();
     if (rclcpp::ok()) rclcpp::shutdown();
   }
  private:
@@ -151,8 +162,9 @@ class Ros2Adapter final : public RosAdapter {
       });
   }
   std::shared_ptr<ReplayStream> static_stream_ = std::make_shared<ReplayStream>();
-  std::shared_ptr<void> static_handle_;
+  std::unordered_set<std::string> supported_types_;
   rclcpp::Node::SharedPtr node_;
+  std::shared_ptr<void> static_handle_;
   std::unique_ptr<rclcpp::executors::SingleThreadedExecutor> executor_;
   std::thread thread_;
   std::atomic_bool running_{true};

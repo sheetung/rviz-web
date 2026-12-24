@@ -13,6 +13,20 @@ int main() {
   FramePtr received; auto handle = replay.attach([&](FramePtr frame) { received = frame; });
   check(received == merged, "late static subscriber gets snapshot"); handle.reset();
   received.reset(); replay.publish(merged); check(!received, "detached subscriber released");
+  std::vector<FramePtr> seen;
+  auto newer = text_frame(Json::Value("newer"));
+  LatestSink slot([&](FramePtr frame) {
+    seen.push_back(frame);
+    if (frame == merged) slot.deliver(3, newer);
+  });
+  slot.deliver(1, merged);
+  slot.deliver(2, merged);
+  check(seen == std::vector<FramePtr>{merged, newer}, "queued update supersedes late replay");
+  auto nested = replay.attach([&](FramePtr frame) {
+    received = frame;
+    if (frame == merged) replay.publish(newer);
+  });
+  check(received == newer, "reentrant static replay delivers the latest frame");
   DisplayEncoder markers("/markers", "visualization_msgs/msg/Marker");
   Json::Value m; m["id"] = 1; m["ns"] = "test"; m["action"] = 0;
   markers.encode(m); m["id"] = 2;
@@ -23,6 +37,15 @@ int main() {
   check(parse(markers.encode(m)->bytes)["display_snapshot"].size() == 2, "DELETE removes only one marker");
   m["action"] = 3;
   check(parse(markers.encode(m)->bytes)["display_snapshot"].size() == 1, "DELETEALL clears cache");
+  for (const auto* bad : {"uint8[", "uint8[10", "uint8[-1]", "uint8[-2]", "uint8[1c]", "uint8[1][2]"}) {
+    bool rejected = false;
+    try { Ros1Dynamic invalid("test/Bad", std::string(bad) + " data"); }
+    catch (const std::invalid_argument&) { rejected = true; }
+    check(rejected, "invalid ROS1 array must be rejected");
+  }
+  Ros1Dynamic fixed("test/Fixed", "uint8[2] values\nuint8 tail");
+  const auto fixed_value = fixed.decode({1, 2, 3});
+  check(fixed_value["values"].size() == 2 && fixed_value["tail"].asInt() == 3, "fixed array boundaries");
   Ros1Dynamic decoder("test/Telemetry", "uint32 count\nfloat64[] values\nHeader header\nInner inner\n===\nMSG: std_msgs/Header\nuint32 seq\ntime stamp\nstring frame_id\n===\nMSG: test/Inner\nint8 state\n");
   std::vector<uint8_t> bytes;
   auto append = [&](const auto& value) { const auto* p = reinterpret_cast<const uint8_t*>(&value); bytes.insert(bytes.end(), p, p + sizeof(value)); };

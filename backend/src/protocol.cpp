@@ -1,6 +1,7 @@
 #include "rvizweb/version.hpp"
 #include "rvizweb/protocol.hpp"
 #include <algorithm>
+#include <cstdlib>
 #include <stdexcept>
 
 namespace rvizweb {
@@ -35,6 +36,7 @@ FramePtr pointcloud_frame(Json::Value metadata, const std::vector<uint8_t>& data
   const std::size_t offset = (12 + header.size() + 3) & ~std::size_t(3);
   if (offset + data.size() > max_frame_bytes) throw std::length_error("PointCloud2 exceeds frame limit");
   std::string wire(offset, '\0');
+  wire.reserve(offset + data.size());
   wire.replace(0, 4, "RVPC");
   wire[4] = 1;
   for (unsigned i = 0; i < 4; ++i) wire[8 + i] = static_cast<char>((header.size() >> (8 * i)) & 0xff);
@@ -48,7 +50,13 @@ bool supported_type(const std::string& type) {
       "visualization_msgs/msg/MarkerArray", "nav_msgs/msg/OccupancyGrid"}) if (type == item) return true;
   return false;
 }
+bool publishing_enabled() {
+  // Publishing requires an explicit list, including when launched directly.
+  const auto* list = std::getenv("ROS_PUBLISH_TOPIC_ALLOWLIST");
+  return list && std::string(list).find_first_not_of(", \t") != std::string::npos;
+}
 Json::Value capabilities(const std::string& middleware) {
+  const bool publishing = publishing_enabled();
   Json::Value value(Json::objectValue);
   value["protocol_version"] = 2;
   value["backend_version"] = backend_version;
@@ -58,7 +66,7 @@ Json::Value capabilities(const std::string& middleware) {
   value["max_shared_streams"] = 64;
   value["pointcloud_processing_config"] = "environment";
   value["topic_error_events"] = true;
-  value["read_only"] = false;
+  value["read_only"] = !publishing;
   value["max_frame_bytes"] = Json::UInt64(max_frame_bytes);
   value["max_subscriptions"] = 32;
   value["transports"].append("json");
@@ -66,17 +74,25 @@ Json::Value capabilities(const std::string& middleware) {
   value["message_types"].append("sensor_msgs/msg/PointCloud2");
   for (const auto* type : {"nav_msgs/msg/Odometry", "tf2_msgs/msg/TFMessage", "sensor_msgs/msg/LaserScan",
       "nav_msgs/msg/Path", "visualization_msgs/msg/Marker", "visualization_msgs/msg/MarkerArray", "nav_msgs/msg/OccupancyGrid"}) value["message_types"].append(type);
-  for (const auto* type : {"geometry_msgs/msg/PoseStamped", "geometry_msgs/msg/PoseWithCovarianceStamped", "geometry_msgs/msg/Twist"}) value["publish_types"].append(type);
-  value["publish_ack"] = "local_submission";
+  value["publish_types"] = Json::Value(Json::arrayValue);
+  if (publishing) {
+    for (const auto* type : {"geometry_msgs/msg/PoseStamped", "geometry_msgs/msg/PoseWithCovarianceStamped", "geometry_msgs/msg/Twist"})
+      value["publish_types"].append(type);
+    value["publish_ack"] = "local_submission";
+  }
   value["command_replay"] = false;
-  value["max_publishers"] = 16;
+  value["max_publishers"] = publishing ? 16 : 0;
   value["dynamic_messages"] = true;
   value["static_tf_snapshot"] = true;
   value["marker_snapshots"] = true;
   value["durability"].append("auto"); value["durability"].append("volatile");
   if (middleware == "ros2") value["durability"].append("transient_local");
-  for (const auto* method : {"ping", "capabilities", "topics.list", "topics.subscribe", "topics.unsubscribe", "topics.advertise", "topics.unadvertise", "topics.publish", "session.stats", "streams.stats"})
+  for (const auto* method : {"ping", "capabilities", "topics.list", "topics.subscribe", "topics.unsubscribe", "session.stats", "streams.stats"})
     value["methods"].append(method);
+  if (publishing) {
+    for (const auto* method : {"topics.advertise", "topics.unadvertise", "topics.publish"})
+      value["methods"].append(method);
+  }
   value["reliability"].append("auto");
   if (middleware == "ros2") {
     value["reliability"].append("best_effort");
