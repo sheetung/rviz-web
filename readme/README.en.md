@@ -13,8 +13,8 @@ On a Linux machine with ROS installed, check that `rostopic list` (ROS 1) or `ro
 ### 1. Choose your ROS environment
 
 ```bash
-git clone https://github.com/sheetung/rviz2-web.git
-cd rviz2-web
+git clone https://github.com/sheetung/rviz-web.git
+cd rviz-web
 ./start.sh init
 ```
 
@@ -63,6 +63,6 @@ Restart after editing `.env`. Displays, camera views, and layouts are saved in w
 
 [FAQ (中文)](../docs/usage.md#常见问题) · [ROS 1 setup (中文)](../docs/ros1-testing.md) · [UAV simulation (中文)](../docs/uav-simulator.md)
 
-[Report an issue](https://github.com/sheetung/rviz2-web/issues) · QQ group: 965312424
+[Report an issue](https://github.com/sheetung/rviz-web/issues) · QQ group: 965312424
 
 Based on [RVIZ-RQT-VISUAL](https://github.com/lovelyyoshino/RVIZ-RQT-VISUAL). Licensed under the [BSD 3-Clause License](../LICENSE).

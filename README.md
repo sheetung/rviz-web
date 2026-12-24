@@ -13,8 +13,8 @@
 ### 1. 选择 ROS 环境
 
 ```bash
-git clone https://github.com/sheetung/rviz2-web.git
-cd rviz2-web
+git clone https://github.com/sheetung/rviz-web.git
+cd rviz-web
 ./start.sh init
 ```
 
@@ -63,6 +63,6 @@ cd rviz2-web
 
 [常见问题](docs/usage.md#常见问题) · [ROS 1 部署](docs/ros1-testing.md) · [无人机仿真](docs/uav-simulator.md)
 
-[反馈问题](https://github.com/sheetung/rviz2-web/issues) · QQ 群：965312424
+[反馈问题](https://github.com/sheetung/rviz-web/issues) · QQ 群：965312424
 
 本项目基于 [RVIZ-RQT-VISUAL](https://github.com/lovelyyoshino/RVIZ-RQT-VISUAL)，采用 [BSD 3-Clause 许可证](LICENSE)。
