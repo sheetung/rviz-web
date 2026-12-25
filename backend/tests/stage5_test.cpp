@@ -8,16 +8,74 @@ using namespace rvizweb;
 void check(bool b, const char* why) { if (!b) throw std::runtime_error(why); }
 struct Fake : RosAdapter {
   unsigned created = 0; std::vector<Sink> sinks; std::vector<std::weak_ptr<void>> handles;
-  std::string middleware() const override { return "test"; }
+  std::vector<bool> modes;
+  bool fail_next = false;
+  std::string name = "ros2";
+  std::string middleware() const override { return name; }
   bool ready() const override { return true; }
   Json::Value topics() override { return {}; }
   bool supports(const std::string&) override { return true; }
   void stop() override {}
   std::shared_ptr<RosPublisher> advertise(const std::string&, const std::string&) override { return {}; }
-  std::shared_ptr<void> subscribe(const std::string&, const std::string&, const std::string&, const std::string&, Sink sink) override {
+  std::shared_ptr<void> subscribe(const std::string&, const std::string&, const std::string&, const std::string&,
+                                  Sink sink, bool incremental) override {
+    if (fail_next) { fail_next = false; throw std::runtime_error("reader unavailable"); }
+    modes.push_back(incremental);
     ++created; sinks.push_back(sink); auto handle = std::make_shared<int>(1); handles.push_back(handle); return handle;
   }
 };
+void cloud_modes() {
+  auto raw = std::make_shared<Fake>();
+  SharedAdapter adapter(raw);
+  auto frame = text_frame(Json::Value("cloud"));
+  unsigned calls = 0;
+  auto join = [&](bool deltas) {
+    return adapter.subscribe("/cloud", "sensor_msgs/msg/PointCloud2", "auto", "auto",
+                             [&](FramePtr) { ++calls; }, deltas);
+  };
+  auto depth = [&] { return adapter.metrics()["streams"][0]["cloud_history_depth"].asUInt(); };
+  auto plain = join(false);
+  check(depth() == 1 && !raw->modes.back(), "ordinary ROS2 clouds use depth one");
+  raw->fail_next = true;
+  bool rejected = false;
+  try { join(true); } catch (const std::runtime_error&) { rejected = true; }
+  check(rejected && depth() == 1 && !raw->handles[0].expired(), "failed upgrade leaves original reader alive");
+  raw->sinks[0](frame);
+  auto first = join(true);
+  auto second = join(true);
+  check(calls == 3 && raw->created == 2 && raw->modes.back() && raw->handles[0].expired(),
+        "upgrade once, preserve latest snapshot, release shallow reader");
+  check(depth() == cloud_burst_depth && adapter.metrics()["shared_streams"].asUInt() == 1,
+        "mixed clients share one burst reader");
+  raw->sinks[0](frame);
+  check(calls == 3, "ignore retired reader callback");
+  raw->sinks[1](frame);
+  check(calls == 6, "all clients receive upgraded stream");
+  first.reset();
+  check(raw->created == 2 && depth() == cloud_burst_depth, "no early downgrade");
+  second.reset();
+  check(raw->created == 3 && depth() == 1 && raw->handles[1].expired(), "restore shallow reader once");
+  raw->sinks[1](frame);
+  raw->sinks[2](frame);
+  check(calls == 7, "ordinary client remains active after downgrade");
+  plain.reset();
+  auto delta = join(true);
+  auto latest = join(false);
+  check(raw->created == 4 && raw->modes.back() && depth() == cloud_burst_depth, "delta-first sharing");
+  raw->fail_next = true;
+  delta.reset();
+  check(depth() == cloud_burst_depth && !raw->handles.back().expired(), "failed downgrade keeps reader");
+  latest.reset();
+  delta = join(true);
+  delta.reset();
+  check(raw->created == 5 && raw->handles.back().expired() && adapter.metrics()["shared_streams"].asUInt() == 0,
+        "no replacement when final client leaves");
+  raw->name = "ros1";
+  plain = join(false);
+  delta = join(true);
+  delta.reset();
+  check(raw->created == 6 && !raw->handles.back().expired(), "ROS1 always shares its fixed-depth subscription");
+}
 struct Field { std::string name; uint32_t offset; uint8_t datatype; uint32_t count; };
 struct Cloud {
   struct { std::string frame_id = "map"; } header;
@@ -36,6 +94,7 @@ Cloud cloud(bool big) {
   return c;
 }
 int main() {
+  cloud_modes();
   auto raw = std::make_shared<Fake>(); SharedAdapter adapter(raw);
   FramePtr a, b; unsigned calls = 0;
   auto one = adapter.subscribe("/points","pc","auto","auto",[&](FramePtr f){ a=f; });

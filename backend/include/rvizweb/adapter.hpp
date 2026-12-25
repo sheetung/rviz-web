@@ -53,7 +53,8 @@ class RosAdapter {
   virtual Json::Value metrics() { return Json::Value(Json::objectValue); }
   virtual bool supports(const std::string& type) = 0;
   virtual std::shared_ptr<void> subscribe(const std::string& topic, const std::string& type,
-                                         const std::string& reliability, const std::string& durability, Sink sink) = 0;
+                                         const std::string& reliability, const std::string& durability,
+                                         Sink sink, bool incremental = false) = 0;
   virtual std::shared_ptr<RosPublisher> advertise(const std::string& topic, const std::string& type) = 0;
   virtual void stop() = 0;
 };

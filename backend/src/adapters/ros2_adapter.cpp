@@ -99,18 +99,19 @@ class Ros2Adapter final : public RosAdapter {
     } catch (const std::exception&) { return false; }
   }
   std::shared_ptr<void> subscribe(const std::string& topic, const std::string& type,
-                                  const std::string& reliability, const std::string& durability, Sink sink) override {
+                                  const std::string& reliability, const std::string& durability,
+                                  Sink sink, bool incremental) override {
     if (reliability != "auto" && reliability != "best_effort" && reliability != "reliable") throw std::invalid_argument("Unsupported reliability");
     if (topic == "/tf_static" && type == "tf2_msgs/msg/TFMessage") {
       if (durability == "volatile" || reliability == "best_effort")
         throw std::invalid_argument("/tf_static requires reliable transient_local QoS");
       return static_stream_->attach(std::move(sink));
     }
-    rclcpp::QoS qos(rclcpp::KeepLast(type == "tf2_msgs/msg/TFMessage" || type.find("visualization_msgs/") == 0 ? 100 : 1));
-    qos.durability_volatile();
-    if (reliability == "best_effort" || reliability == "auto") qos.best_effort();
-    else if (reliability == "reliable") qos.reliable();
-    else throw std::invalid_argument("Unsupported reliability");
+    const bool deltas = incremental && type == "sensor_msgs/msg/PointCloud2";
+    const bool history = type == "tf2_msgs/msg/TFMessage" || type.find("visualization_msgs/") == 0;
+    const unsigned depth = history ? 100u : (deltas ? cloud_burst_depth : 1u);
+    rclcpp::QoS qos{rclcpp::KeepLast(depth)};
+    qos.durability_volatile().best_effort();
     bool transient = durability == "transient_local";
     const auto publishers = node_->get_publishers_info_by_topic(topic);
     if (durability == "auto") {
@@ -118,26 +119,29 @@ class Ros2Adapter final : public RosAdapter {
         return info.qos_profile().durability() == rclcpp::DurabilityPolicy::TransientLocal;
       });
     }
-    if (transient) {
-      qos.transient_local();
-      if (reliability == "auto" && std::all_of(publishers.begin(), publishers.end(), [](const auto& info) {
-        return info.qos_profile().reliability() == rclcpp::ReliabilityPolicy::Reliable;
-      })) qos.reliable();
-    }
+    if (transient) qos.transient_local();
+    // Reliable alone cannot prevent a queue overflow, but it can recover lost
+    // packets. A delta subscriber created before discovery must match either kind of sensor.
+    const bool prefer_reliable = deltas ? !publishers.empty() : transient;
+    if (reliability == "reliable" ||
+        (reliability == "auto" && prefer_reliable &&
+         std::all_of(publishers.begin(), publishers.end(), [](const auto& info) {
+           return info.qos_profile().reliability() == rclcpp::ReliabilityPolicy::Reliable;
+         }))) qos.reliable();
     if (type == "sensor_msgs/msg/PointCloud2") {
       auto encoder = std::make_shared<PointEncoder>();
-      return node_->create_subscription<sensor_msgs::msg::PointCloud2>(topic, qos,
+      return track(node_->create_subscription<sensor_msgs::msg::PointCloud2>(topic, qos,
         [sink, topic, encoder](sensor_msgs::msg::PointCloud2::ConstSharedPtr m) {
           sink(converted(topic, [&] { return encoder->encode(*m, topic, stamp(m->header.stamp.sec, m->header.stamp.nanosec)); }));
-        });
+        }));
     }
     if (type == "nav_msgs/msg/Odometry") {
-      return node_->create_subscription<nav_msgs::msg::Odometry>(topic, qos,
+      return track(node_->create_subscription<nav_msgs::msg::Odometry>(topic, qos,
         [sink, topic](nav_msgs::msg::Odometry::ConstSharedPtr m) {
           sink(converted(topic, [&] { return odometry(*m, topic, stamp(m->header.stamp.sec, m->header.stamp.nanosec)); }));
-        });
+        }));
     }
-    return generic(topic, type, qos, std::move(sink));
+    return track(generic(topic, type, qos, std::move(sink)));
   }
   std::shared_ptr<RosPublisher> advertise(const std::string& topic, const std::string& type) override {
     if (!publish_type(type)) throw std::invalid_argument("Unsupported publish type");
@@ -153,6 +157,23 @@ class Ros2Adapter final : public RosAdapter {
     if (rclcpp::ok()) rclcpp::shutdown();
   }
  private:
+  // An idle executor can retain the old DDS reader in its wait set until the
+  // next ROS event. Wake it after releasing the last application reference.
+  struct Reader {
+    rclcpp::CallbackGroup::SharedPtr group;
+    std::shared_ptr<void> subscription;
+    Reader(rclcpp::CallbackGroup::SharedPtr g, std::shared_ptr<void> s)
+        : group(std::move(g)), subscription(std::move(s)) {}
+    ~Reader() {
+      subscription.reset();
+      try { group->trigger_notify_guard_condition(); }
+      catch (const std::exception& e) { std::cerr << "ROS reader release: " << e.what() << '\n'; }
+    }
+  };
+  std::shared_ptr<void> track(std::shared_ptr<void> subscription) {
+    return std::make_shared<Reader>(node_->get_node_base_interface()->get_default_callback_group(),
+                                    std::move(subscription));
+  }
   std::shared_ptr<void> generic(const std::string& topic, const std::string& type, const rclcpp::QoS& qos, Sink sink) {
     auto decoder = std::make_shared<Ros2Dynamic>(type);
     auto encoder = std::make_shared<DisplayEncoder>(topic, type);

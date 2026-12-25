@@ -98,7 +98,11 @@ WebSocket `/ws/v2/ros` 首条应用消息是 `{"version":2,"event":"hello","capa
 
 Odometry 数据为 `{"version":2,"event":"topic.message","topic":"/odom","type":"nav_msgs/msg/Odometry","msg":{...}}`。PointCloud2 为 RVPC 二进制帧，元数据携带 `version:2`，兼容现有前端解码器。
 
-订阅类型统一采用 `package/msg/Type`。`reliability` 默认 `auto`，ROS2 可选 `best_effort` / `reliable`；`durability` 默认 `auto`，ROS2 可选 `volatile` / `transient_local`。auto 在订阅建立时查看当前发布者：全部持久时选择持久订阅；只有发布者全部可靠时才请求 reliable，否则保持 best_effort。普通非持久采样使用 best_effort / volatile。若发布者尚未被发现而需要历史数据，可明确指定 QoS 后重新订阅。
+订阅类型统一采用 `package/msg/Type`。ROS2 的 `reliability` 可选 `best_effort` / `reliable`，`durability` 可选 `volatile` / `transient_local`，两者默认均为 `auto`。建立订阅时，若已发现的发布者全部持久，则自动选择持久订阅。普通非持久采样使用 best_effort / volatile。
+
+ROS2 PointCloud2 默认只保留最新帧。同一话题、类型和请求 QoS 共享一个 DDS 订阅：有客户端请求 `incremental: true` 时接收深度切到 32，最后一个增量客户端退出后，仍有普通客户端则恢复到 1。每个客户端的发送策略独立。可在 `/api/v2/ros/metrics` 的 `streams[].cloud_history_depth` 查看当前接收深度。
+
+增量点云使用自动可靠性时，仅当已发现发布者且全部支持 reliable 才选用 reliable；未发现发布者或包含 best_effort 发布者时选用 best_effort。显式指定的 QoS 优先。若发布者后续改变 QoS，可重新订阅以重新匹配。
 
 `/tf_static` 固定采用 reliable / transient_local、depth 100，并常驻缓存；不能请求 volatile。普通消息队列深度 1，TF / Marker 深度 100，ROS1 的 PointCloud2 订阅深度 32。ROS1 保留发布者 latching 语义，不接受 DDS reliability / durability 选项。
 

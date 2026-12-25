@@ -87,7 +87,8 @@ class Ros1Adapter final : public RosAdapter {
     return type.size() <= 256 && std::regex_match(type, canonical);
   }
   std::shared_ptr<void> subscribe(const std::string& topic, const std::string& type,
-                                  const std::string& reliability, const std::string& durability, Sink sink) override {
+                                  const std::string& reliability, const std::string& durability,
+                                  Sink sink, bool /*incremental*/) override {
     if (durability == "transient_local") throw std::invalid_argument("ROS1 uses publisher latching, not DDS durability");
     if (reliability != "auto" && reliability != "best_effort") throw std::invalid_argument("ROS1 does not expose DDS reliability");
     if (!ready()) throw std::runtime_error("ROS Master unavailable");

@@ -93,6 +93,72 @@ async def cloud(ws):
             return json.loads(frame[12:12+n]), frame[(12+n+3)&~3:]
 
 
+async def expect_reader(node, topic, reliability):
+    # The ROS graph may briefly show zero or two endpoints during replacement.
+    expected = [] if reliability is None else [reliability]
+    deadline = time.monotonic() + 5
+    while True:
+        readers = node.get_subscriptions_info_by_topic(topic)
+        policies = [r.qos_profile.reliability.name for r in readers]
+        if policies == expected:
+            return
+        assert time.monotonic() < deadline, (topic, expected, policies)
+        await asyncio.sleep(.05)
+
+
+async def check_delta_burst(node):
+    from sensor_msgs.msg import PointCloud2, PointField
+    topic = '/v2_test/cloud_burst'
+    pub = node.create_publisher(PointCloud2, topic, 64)
+    data = struct.pack('<4f', 1, 2, 3, 42) * 1024
+    sample = PointCloud2(height=1, width=1024, point_step=16, row_step=len(data), data=data)
+    sample.fields = [PointField(name=name, offset=i*4, datatype=7, count=1)
+                     for i, name in enumerate(('x', 'y', 'z', 'intensity'))]
+    latest, deltas = await connect(), await connect()
+
+    def check_stream(count, depth):
+        streams = [s for s in http('metrics')['streams'] if s['topic'] == topic]
+        assert len(streams) == 1 and streams[0]['clients'] == count, streams
+        assert streams[0]['cloud_history_depth'] == depth, streams
+
+    try:
+        await subscribe(latest, topic)
+        await expect_reader(node, topic, 'BEST_EFFORT')
+        check_stream(1, 1)
+        pub.publish(sample)
+        await cloud(latest)
+        await request(deltas, 'topics.subscribe', topic=topic, type='sensor_msgs/msg/PointCloud2', incremental=True)
+        await expect_reader(node, topic, 'RELIABLE')
+        check_stream(2, 32)
+        for seq in range(1, 33):
+            sample.header.stamp.sec = seq
+            pub.publish(sample)
+        received = []
+        while len(received) < 32:
+            meta, payload = await cloud(deltas)
+            assert payload == data
+            seq = meta['msg']['header']['stamp']['sec']
+            if seq:  # The cached pre-upgrade snapshot has stamp zero.
+                received.append(seq)
+        assert received == list(range(1, 33)), received
+        assert (await request(deltas, 'session.stats'))['queue']['evicted_frames'] == 0
+        await request(deltas, 'topics.unsubscribe', topic=topic)
+        await expect_reader(node, topic, 'BEST_EFFORT')
+        check_stream(1, 1)
+        sample.header.stamp.sec = 33
+        pub.publish(sample)
+        while (await cloud(latest))[0]['msg']['header']['stamp']['sec'] != 33:
+            pass  # Drain any preceding snapshots before checking the new reader.
+        # No other ROS traffic should be needed to release an idle DDS reader.
+        await request(latest, 'topics.unsubscribe', topic=topic)
+        await expect_reader(node, topic, None)
+        assert pub.get_subscription_count() == 0
+    finally:
+        await deltas.close()
+        await latest.close()
+        node.destroy_publisher(pub)
+
+
 async def run(args):
     # Do not inherit a real robot's domain or processing settings.
     env = {k:v for k,v in os.environ.items() if not k.startswith('RVIZWEB_POINTCLOUD_')}
@@ -123,14 +189,19 @@ async def run(args):
     from sensor_msgs.msg import PointCloud2, PointField
     rclpy.init()
     node = rclpy.create_node('rvizweb_stage5_observer')
-    for _ in range(30):
-        rclpy.spin_once(node, timeout_sec=.05)
-        if node.count_subscribers('/v2_test/points') == 1:
-            break
-    assert node.count_subscribers('/v2_test/points') == 1, 'Duplicate DDS subscriptions'
+    await expect_reader(node, '/v2_test/points', 'BEST_EFFORT')
+    # The fixture offers best-effort only. Incremental mode must still match it.
+    await request(first, 'topics.unsubscribe', topic='/v2_test/points')
+    await request(first, 'topics.subscribe', topic='/v2_test/points',
+                  type='sensor_msgs/msg/PointCloud2', incremental=True)
+    await cloud(first)
+    await cloud(first)  # not just snapshot replay
+    await expect_reader(node, '/v2_test/points', 'BEST_EFFORT')
     await first.close()
     await cloud(second)
     await second.close()
+    stop(fixture)
+    await asyncio.wait_for(check_delta_burst(node), timeout=20)
     # A malformed sample emits a bounded error and a valid subsequent sample recovers.
     publisher = node.create_publisher(PointCloud2, '/v2_test/invalid', 1)
     client = await connect()
@@ -151,7 +222,6 @@ async def run(args):
     await client.close()
     node.destroy_node()
     rclpy.shutdown()
-    stop(fixture)
     stop(native)
     # Explicit filtering and rate limiting, retaining intensity and original timestamp.
     filtered_env = dict(env, RVIZWEB_POINTCLOUD_MAX_HZ='2', RVIZWEB_POINTCLOUD_VOXEL_SIZE='1',
@@ -207,7 +277,7 @@ async def run(args):
     report = dict(duration_seconds=args.duration, fast_client_clouds=counts, shared_streams=metrics,
                   rss_min_mb=min(memory)/2**20, rss_max_mb=max(memory)/2**20,
                   ping_max_ms=max(pings), ping_p95_ms=sorted(pings)[int(.95*(len(pings)-1))],
-                  dds_subscription_count_verified=1, baseline_passed=True, error_recovery_passed=True,
+                  dds_subscription_count_verified=1, delta_burst_passed=True, baseline_passed=True, error_recovery_passed=True,
                   filtering_passed=True, rate_limit_passed=True)
     for task in tasks:
         task.cancel()

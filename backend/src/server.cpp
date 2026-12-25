@@ -292,7 +292,7 @@ class Session : public std::enable_shared_from_this<Session> {
                 self->wake_pending_.store(false);
                 self->write();
               });
-            });
+            }, incremental);
             subscriptions_.emplace(topic, Subscription{active, std::move(handle), type, reliability, durability, incremental});
           }
         }
