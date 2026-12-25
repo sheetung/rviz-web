@@ -1,0 +1,196 @@
+// Exercise the real component templates, Vue scopes, worker and WebGL renderer.
+// Only the ROS boundary, settings I/O and video transport are substituted.
+import { createApp, h, nextTick, ref } from 'vue'
+import { Scene } from 'three'
+import { createPinia } from 'pinia'
+import { useConnectionStore } from '../src/composables/useConnectionStore'
+import { videoApi } from '../src/services/api'
+import ChartPanel from '../src/components/panels/ChartPanel.vue'
+import MainLayout from '../src/components/layout/MainLayout.vue'
+import '../src/App.vue'
+
+const check = (ok, message) => {
+  if (!ok) throw new Error(message)
+}
+
+async function until(condition, label) {
+  const deadline = performance.now() + 8000
+  while (!condition()) {
+    check(performance.now() < deadline, 'Timed out: ' + label)
+    await new Promise(resolve => setTimeout(resolve, 25))
+  }
+}
+
+function mount(component) {
+  const app = createApp(component)
+  const pinia = createPinia()
+  app.use(pinia)
+  const store = useConnectionStore(pinia)
+  const handlers = new Map()
+  store.subscribeTopic = (topic, type, callback, options) => {
+    check(!handlers.has(topic), 'Duplicate subscription: ' + topic)
+    handlers.set(topic, { callback, options })
+    return true
+  }
+  store.unsubscribeTopic = (topic, callback) => {
+    check(handlers.get(topic)?.callback === callback, 'Unexpected unsubscribe: ' + topic)
+    handlers.delete(topic)
+  }
+  const vm = app.mount('#root')
+  return { app, vm, handlers, store }
+}
+
+async function chartLifecycle() {
+  const active = ref(true)
+  const chart = ref(null)
+  const { app, handlers, store } = mount(() => h(ChartPanel, { ref: chart, active: active.value }))
+  try {
+    await nextTick()
+    const vm = chart.value
+    const topic = '/test/velocity'
+    for (const path of ['x', 'y']) vm.addDataSeries(topic, { path, name: path }, 'geometry_msgs/msg/Vector3')
+    handlers.get(topic).callback({ x: 3, y: 4 })
+    const [x, y] = vm.dataSeries
+    check(x.data[0].value === 3 && y.data[0].value === 4 && x.data[0].time === y.data[0].time, 'Unaligned curves')
+    active.value = false
+    await nextTick()
+    check(!handlers.size && x.data.length === 1, 'Closed chart must release subscriptions but retain history')
+    active.value = true
+    await nextTick()
+    vm.removeDataSeries(x.id)
+    check(handlers.has(topic), 'Removing one field must retain the other')
+    vm.removeDataSeries(y.id)
+    check(!handlers.size, 'Last field must release subscription')
+    store.getTopics = async () => [{ name: '/test/debug', message_type: 'test_msgs/msg/Telemetry' }]
+    store.getTopicFrequencies = async () => ({})
+    store.isConnected = true
+    await nextTick()
+    vm.expandTopic({ value: '/test/debug', messageType: 'test_msgs/msg/Telemetry' })
+    check(handlers.has('/test/debug'), 'Custom field discovery did not start')
+  } finally {
+    app.unmount()
+  }
+  check(!handlers.size, 'Field discovery leaked on unmount')
+}
+
+const cloud = () => ({
+  header: { frame_id: 'map', stamp: { sec: 1, nanosec: 0 } },
+  width: 2, height: 1, point_step: 12, row_step: 24,
+  fields: ['x', 'y', 'z'].map((name, i) => ({ name, offset: i * 4, datatype: 7, count: 1 })),
+  data: new Uint8Array(new Float32Array([1, 2, 3, 4, 5, 6]).buffer)
+})
+
+function layerLifecycle(scene, status) {
+  const camera = scene.getCameraState()
+  scene.setViewPreset('top')
+  check(scene.getCameraState().projection === 'orthographic', 'Top camera')
+  scene.applyCameraState(camera)
+  check(scene.getCameraState().projection === camera.projection, 'Camera restore')
+  const header = { frame_id: 'map' }
+  const point = x => ({ x, y: 0, z: 1 })
+  const pose = x => ({ position: point(x), orientation: { x: 0, y: 0, z: 0, w: 1 } })
+  const marker = { header, ns: 'test', id: 1, action: 0, type: 1, pose: pose(1), scale: point(1) }
+  const objects = new Map()
+  const add = Scene.prototype.add
+  Scene.prototype.add = function (object, ...rest) {
+    if (object.userData.topic && !object.isLineSegments) objects.set(object.userData.topic, object)
+    return add.call(this, object, ...rest)
+  }
+  try {
+    const send = markers => scene.updateVisualization('/markers', 'visualization_msgs/msg/MarkerArray', { markers })
+    send([marker, { ...marker, id: 2 }])
+    const group = objects.get('/markers')
+    check(group.children.length === 2 && !status.get('/markers').error, 'Marker insertion')
+    let disposed = 0
+    group.children[0].geometry.addEventListener('dispose', () => disposed++)
+    send([marker, { ...marker, id: 2, action: 2 }])
+    check(group.children.length === 1 && disposed === 1, 'Marker replacement and release')
+    send([{ ...marker, action: 3 }])
+    check(!group.children.length, 'Marker DELETEALL')
+    scene.updateVisualization('/path', 'nav_msgs/msg/Path', {
+      header, poses: [1, 2].map(x => ({ pose: pose(x) }))
+    })
+    check(objects.get('/path').geometry.attributes.position.count === 2, 'Path points')
+    scene.updateVisualization('/scan', 'sensor_msgs/msg/LaserScan', {
+      header, angle_min: 0, angle_max: Math.PI, angle_increment: Math.PI / 2,
+      range_min: 0.1, range_max: 10, ranges: [1, null, 2]
+    })
+    const rays = objects.get('/scan').getObjectByProperty('isPoints', true).geometry.attributes.position
+    check(rays.count === 2 && Math.abs(rays.getX(1) + 2) < 0.001, 'Invalid scan ray changed angle')
+    scene.updateVisualization('/path', 'nav_msgs/msg/Path', { header: { frame_id: 'unknown' }, poses: [] })
+    check(!objects.get('/path').visible && status.get('/path').error.includes('unknown'), 'Missing TF must hide path')
+    for (const [name, object] of objects) {
+      scene.removeVisualization(name)
+      check(!object.parent, 'Detached layer: ' + name)
+    }
+  } finally {
+    Scene.prototype.add = add
+  }
+}
+
+async function workbench() {
+  const none = () => null
+  const { app, vm, handlers } = mount({
+    ...MainLayout,
+    components: { ...MainLayout.components, AsyncSettingsPanel: none, RtspVideoOverlay: none }
+  })
+  const topic = '/test/points'
+  const display = { name: topic, messageType: 'sensor_msgs/msg/PointCloud2', config: { accumulate: true } }
+  const released = []
+  const api = { ...videoApi }
+  const NativeWorker = window.Worker
+  const workers = new Set()
+  window.Worker = class extends NativeWorker {
+    constructor(...args) { super(...args); workers.add(this) }
+    terminate() { workers.delete(this); super.terminate() }
+  }
+  try {
+    await until(() => vm.scene3dRef?.getCameraState(), 'WebGL scene')
+    const status = new Map()
+    const panel = vm.topicConfigRef
+    const original = panel.setDisplayStatus
+    panel.setDisplayStatus = (name, error, notice, count, colors) => {
+      status.set(name, { error, count })
+      original(name, error, notice, count, colors)
+    }
+    layerLifecycle(vm.scene3dRef, status)
+    vm.onDisplayConfigApply([display])
+    check(panel.getDisplays()[0].config.accumulate, 'Lost display configuration')
+    const stream = handlers.get(topic)
+    check(stream.options.incremental, 'Missing incremental subscription')
+    stream.callback(cloud())
+    stream.callback(cloud())
+    check(status.get(topic)?.count === 4, 'Incremental frames were dropped')
+    vm.onFixedFrameChange('world')
+    check(status.get(topic)?.count === 0, 'Stale points after frame change')
+    vm.onFixedFrameChange('map')
+    vm.onDisplayTopicChange({ action: 'update', display: { ...display, config: { accumulate: false } } })
+    check(!handlers.get(topic).options.incremental, 'Snapshot mode needs a new reader')
+    handlers.get(topic).callback(cloud())
+    await until(() => status.get(topic)?.count === 2, 'Worker snapshot')
+    check(workers.size === 1, 'Expected one cloud worker')
+    vm.onDisplayConfigApply([])
+    check(!handlers.has(topic) && !panel.getDisplays().length, 'Display removal did not unsubscribe')
+    let finish
+    videoApi.createSession = () => new Promise(resolve => { finish = resolve })
+    videoApi.deleteSession = async id => { released.push(id) }
+    const pending = vm.connectRtspVideo('rtsp://camera.invalid/live')
+    vm.disconnectRtspVideo()
+    finish({ session_id: 'stale' })
+    check(!(await pending) && !vm.showRtspVideo && released[0] === 'stale', 'Late video session was retained')
+    videoApi.createSession = async () => ({ session_id: 'valid' })
+    await vm.connectRtspVideo('rtsp://camera.invalid/live?token=private', { notifySuccess: false })
+    check(vm.showRtspVideo && !JSON.stringify(vm.settingsSnapshot.video).includes('private'), 'RTSP snapshot leaked credentials')
+  } finally {
+    app.unmount()
+    window.Worker = NativeWorker
+    Object.assign(videoApi, api)
+  }
+  check(!workers.size && !handlers.size && released.join() === 'stale,valid', 'Leaked worker, ROS or RTSP session')
+}
+
+export async function run() {
+  await chartLifecycle()
+  await workbench()
+  return ['chart subscriptions', 'field discovery', 'camera', 'marker disposal', 'path TF', 'laser scan', 'display snapshot', 'point history', 'worker teardown', 'RTSP races']
+}

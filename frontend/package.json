@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "test": "node --test tests/*.test.js",
+    "test:components": "node tests/componentSmoke.mjs",
     "preview": "vite preview",
     "lint": "eslint . --ext .vue,.js,.jsx,.ts,.tsx --fix",
     "lint:check": "eslint . --ext .vue,.js,.jsx,.ts,.tsx",

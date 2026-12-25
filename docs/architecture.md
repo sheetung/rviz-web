@@ -81,6 +81,10 @@ cd frontend
 npm test
 ```
 
+### 浏览器组件回归
+
+在 `frontend/` 下运行 `npm run test:components`。需要独立安装 Playwright 和 Chromium，可通过 `PLAYWRIGHT_MODULE` 指定本机 Playwright 模块路径，`CHROMIUM_PATH` 指定浏览器可执行文件。测试在内存中构建页面，在独立浏览器中挂载实际组件，用测试数据替代 ROS 和相机，不读写设备配置。完成后关闭测试浏览器。
+
 ## 发布
 
 前端和后端使用独立语义化版本。前端版本来自 `frontend/package.json`，
