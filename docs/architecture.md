@@ -92,6 +92,18 @@ npm test
 
 在 `frontend/` 下运行 `npm run test:components`。需要独立安装 Playwright 和 Chromium，可通过 `PLAYWRIGHT_MODULE` 指定本机 Playwright 模块路径，`CHROMIUM_PATH` 指定浏览器可执行文件。测试在内存中构建页面，在独立浏览器中挂载实际组件，用测试数据替代 ROS 和相机，不读写设备配置。完成后关闭测试浏览器。
 
+### ROS 2 隔离回归
+
+在装有 ROS 2 和模拟器依赖的测试机上，先加载 ROS 环境，按 [后端说明](../backend/README.md) 构建原生服务与测试程序，再从仓库根目录运行：
+
+```bash
+backend/management/.venv/bin/python backend/tests/stage5_smoke.py --duration 12
+```
+
+该测试仅在本机 DDS 域 197 运行，请先确保该域及端口 18752 空闲。默认在独立临时目录生成测试地图、轨迹和结果；可用 `--data-root local_data` 改测已有室外数据。测试域不要连接真实设备。
+
+已运行 Gazebo 和只读网页服务时，可用 `node frontend/tests/gazeboSmoke.mjs 15 3000 ros2` 验证三客户端订阅与重连。需要 `/gazebo_test/odometry`、`/gazebo_test/lidar_points`、`/tf` 和 `/tf_static`。最多等待 30 秒收齐各话题，之后才开始计时。
+
 ## 发布
 
 前端和后端使用独立语义化版本。前端版本来自 `frontend/package.json`，

@@ -93,6 +93,8 @@ class Ros:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data-root", type=Path, default=ROOT / "local_data",
+                        help="Root of the extracted map and trajectory datasets")
     parser.add_argument("--scene", choices=("outdoor", "indoor"), default="outdoor")
     parser.add_argument("--rate", type=float, default=10, help="Lidar rate, 1..20 Hz")
     parser.add_argument("--speed", type=float, default=2, help="Patrol peak speed in m/s")
@@ -146,8 +148,8 @@ def main():
     except BlockingIOError:
         parser.error("A simulator is already running for this ROS domain/Master")
     name = "OutdoorRoad_cut0" if args.scene == "outdoor" else "IndoorOffice1"
-    cloud_path = ROOT / "local_data" / (name+"_accumulating_01") / "map.ply"
-    trajectory_path = ROOT / "local_data" / (name+"_glim_cpu_01") / "dump/traj_lidar.txt"
+    cloud_path = args.data_root / (name+"_accumulating_01") / "map.ply"
+    trajectory_path = args.data_root / (name+"_glim_cpu_01") / "dump/traj_lidar.txt"
     print(f"Loading {cloud_path}", flush=True)
     world = World(load_map(cloud_path))
     patrol = Patrol(trajectory_path, args.height, args.speed)

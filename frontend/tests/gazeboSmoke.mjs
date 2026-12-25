@@ -68,6 +68,20 @@ try {
     clients.push(client)
     await client.store.connect()
   }
+  // A topic can be advertised well before Gazebo starts producing scans.
+  // Keep subscriptions active during startup, then measure a full live window.
+  const startup = Date.now()
+  const allReady = () => clients.every(({ counts }) => Object.values(counts).every(n => n > 0))
+  while (!allReady()) {
+    if (Date.now() - startup >= 30000) {
+      throw new Error('Timed out waiting for sensor data: ' + JSON.stringify(
+        clients.map(({ counts, errors }) => ({ counts, errors: [...errors] }))
+      ))
+    }
+    await delay(100)
+  }
+  console.log('All clients received the required topics after', Date.now() - startup, 'ms')
+  for (const client of clients) client.baseline = { ...client.counts }
   const start = Date.now()
   let dropped = false
   let before
@@ -81,14 +95,15 @@ try {
     }
   }
   const stats = await metrics()
-  for (const { store, counts, curves, errors } of clients) {
+  for (const { store, counts, curves, errors, baseline } of clients) {
     console.log(JSON.stringify({ counts, retained: curves.map(c => c.data.length) }))
     assert.deepEqual([...errors], [])
     assert.ok(Object.values(counts).every(n => n > 0))
     assert.ok(store.isConnected && store.capabilities.read_only)
     assert.equal(store.capabilities.middleware, middleware)
     assert.deepEqual(new Set(store.subscribedTopics), new Set(Object.keys(topics)))
-    assert.ok(counts[cloud] > seconds * 2 && counts[odom] > seconds * 5 && counts['/tf'] && counts['/tf_static'])
+    assert.ok(counts[cloud] - baseline[cloud] > seconds * 2 && counts[odom] - baseline[odom] > seconds * 5)
+    assert.ok(counts['/tf'] > baseline['/tf'] && counts['/tf_static'])
     assert.ok(curves[0].data.length >= Math.min(seconds, 300) && curves[0].data.length <= 300)
     assert.deepEqual(curves[0].data.map(p => p.time), curves[1].data.map(p => p.time))
   }

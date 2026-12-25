@@ -2,7 +2,8 @@
 
 source /opt/ros/humble/setup.bash
 backend/management/.venv/bin/python backend/tests/stage5_smoke.py --duration 180
-Use --duration 3600 for an hour-long simulator/multi-client soak.
+The default synthetic scan fixture needs no local dataset. Pass --data-root
+local_data to exercise the outdoor map and trajectory instead.
 """
 import argparse
 import asyncio
@@ -13,6 +14,7 @@ import signal
 import socket
 import struct
 import subprocess
+import tempfile
 import time
 import urllib.request
 
@@ -34,7 +36,7 @@ def http(path):
 
 
 def start(name, args, env):
-    log = open(f'/tmp/cloudtrace-stage5-{name}.log', 'w')
+    log = (log_dir / f'{name}.log').open('w')
     LOGS.append(log)
     process = subprocess.Popen(args, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
     CHILDREN.append(process)
@@ -53,7 +55,7 @@ def stop(process):
 
 async def ready(process):
     for _ in range(100):
-        assert process.poll() is None, 'Native process exited; see /tmp/cloudtrace-stage5-*.log'
+        assert process.poll() is None, f'Native process exited; see {log_dir}'
         try:
             if http('health')['ready']:
                 return
@@ -159,10 +161,33 @@ async def check_delta_burst(node):
         node.destroy_publisher(pub)
 
 
+def synthetic_dataset(root):
+    """Generate an XYZ PLY and a TUM route for the actual simulator, not fake ROS packets."""
+    import numpy as np
+
+    cloud = root / 'OutdoorRoad_cut0_accumulating_01' / 'map.ply'
+    route = root / 'OutdoorRoad_cut0_glim_cpu_01' / 'dump' / 'traj_lidar.txt'
+    cloud.parent.mkdir(parents=True)
+    route.parent.mkdir(parents=True)
+    angle, z = np.meshgrid(np.arange(480) * (2 * np.pi / 480), np.arange(96) * .08 - 2)
+    radius = 11 + np.sin(angle * 7)
+    points = np.stack([radius * np.cos(angle), radius * np.sin(angle), z], axis=-1).reshape(-1, 3)
+    with cloud.open('xb') as stream:
+        stream.write((f'ply\nformat binary_little_endian 1.0\nelement vertex {len(points)}\n'
+                      'property float x\nproperty float y\nproperty float z\nend_header\n').encode('ascii'))
+        points.astype('<f4').tofile(stream)
+    t = np.arange(41)
+    trajectory = np.zeros((len(t), 8))
+    trajectory[:, 0], trajectory[:, 1], trajectory[:, 2], trajectory[:, 7] = t, t * .2 - 4, np.sin(t * .2), 1
+    np.savetxt(route, trajectory)
+    return root
+
+
 async def run(args):
     # Do not inherit a real robot's domain or processing settings.
     env = {k:v for k,v in os.environ.items() if not k.startswith('CLOUDTRACE_POINTCLOUD_')}
-    env.update(ROS_DOMAIN_ID='197', ROS_LOCALHOST_ONLY='1', OPENBLAS_NUM_THREADS='1', OMP_NUM_THREADS='1')
+    env.update(ROS_DOMAIN_ID='197', ROS_LOCALHOST_ONLY='1', ROS_PUBLISH_TOPIC_ALLOWLIST='',
+               OPENBLAS_NUM_THREADS='1', OMP_NUM_THREADS='1')
     os.environ.update(ROS_DOMAIN_ID='197', ROS_LOCALHOST_ONLY='1')
     with socket.socket() as probe:
         probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -241,10 +266,14 @@ async def run(args):
     await client.close()
     stop(fixture)
     stop(native)
-    # Actual map simulation: three reading clients and one deliberately stalled socket.
+    # Three reading clients and one deliberately stalled socket.
     native = start('soak-native', [native_path, '--port', str(PORT)], env)
     await ready(native)
-    simulator = start('simulator', [str(ROOT/'backend/management/.venv/bin/python'), 'tools/simulation/simulate_uav.py', '--no-config'], env)
+    data_root = args.data_root or synthetic_dataset(log_dir / 'data')
+    simulator = start('simulator', [
+        str(ROOT / 'backend/management/.venv/bin/python'), 'tools/simulation/simulate_uav.py',
+        '--no-config', '--data-root', str(data_root)
+    ], env)
     clients = [await connect() for _ in range(3)]
     for ws in clients:
         await subscribe(ws, '/sim/uav/points')
@@ -262,7 +291,8 @@ async def run(args):
     memory, pings = [], []
     started = time.monotonic()
     while time.monotonic()-started < args.duration:
-        assert native.poll() is None and simulator.poll() is None
+        assert native.poll() is None, f'Native service exited; see {log_dir}/soak-native.log'
+        assert simulator.poll() is None, f'Simulator exited; see {log_dir}/simulator.log'
         assert all(not task.done() for task in tasks)
         memory.append(psutil.Process(native.pid).memory_info().rss)
         t = time.monotonic()
@@ -294,11 +324,16 @@ async def run(args):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
+    parser.add_argument('--data-root', type=Path, help='Use an existing outdoor dataset instead of synthetic geometry')
     parser.add_argument('--duration', type=int, default=180)
-    parser.add_argument('--output', default='/tmp/cloudtrace-stage5-results.json')
+    parser.add_argument('--output', help='JSON report (defaults to the run directory)')
     args = parser.parse_args()
     if args.duration < 10:
         parser.error('duration must be at least 10 seconds')
+    log_dir = Path(tempfile.mkdtemp(prefix='cloudtrace-stage5-'))
+    print(f'Run directory: {log_dir}', flush=True)
+    if not args.output:
+        args.output = log_dir / 'results.json'
     try:
         asyncio.run(run(args))
     finally:
