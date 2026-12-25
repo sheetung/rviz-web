@@ -1,5 +1,5 @@
 <template>
-  <div class="topic-config-panel rviz-displays">
+  <div class="topic-config-panel">
     <section class="displays-tree">
       <div class="tree-list">
         <div
@@ -507,7 +507,7 @@
       </div>
 
       <div class="display-actions">
-        <el-button size="small" @click="openCreateDialog">
+        <el-button size="small" @click="createDialog.open()">
           <el-icon><Plus /></el-icon>
           Add
         </el-button>
@@ -522,84 +522,14 @@
       </div>
     </section>
 
-    <el-dialog
-      v-model="isCreateOpen"
-      width="min(520px, calc(100vw - 32px))"
-      append-to-body
-      :show-close="false"
-      class="rviz-create-dialog"
-    >
-      <el-tabs v-model="createMode" class="create-tabs">
-        <el-tab-pane label="By topic" name="topic">
-          <div class="topic-browser">
-            <div class="topic-browser-toolbar">
-              <span>{{ availableTopics.length }} topics</span>
-              <el-button size="small" text :loading="isLoadingTopics" @click="loadAvailableTopics">
-                Refresh
-              </el-button>
-            </div>
-            <button
-              v-for="topic in availableTopics"
-              :key="topic.name"
-              type="button"
-              class="topic-choice"
-              :class="{ active: newDisplayTopic === topic.name }"
-              @click="selectTopic(topic)"
-            >
-              <span>{{ topic.name }}</span>
-              <small>{{ topic.messageType }}</small>
-            </button>
-            <div v-if="!isLoadingTopics && availableTopics.length === 0" class="empty-topics">
-              未读取到 ROS2 话题
-            </div>
-          </div>
-        </el-tab-pane>
-
-        <el-tab-pane label="By display type" name="type">
-          <div class="display-type-browser">
-            <button
-              v-for="type in availableMessageTypes"
-              :key="type"
-              type="button"
-              class="type-choice"
-              :class="{ active: newDisplayType === type }"
-              @click="selectDisplayType(type)"
-            >
-              <span>{{ displayTypeLabel(type) }}</span>
-              <small>{{ type }}</small>
-            </button>
-          </div>
-        </el-tab-pane>
-      </el-tabs>
-
-      <div v-if="createMode === 'type'" class="create-form create-form-single">
-        <label>
-          Topic
-          <el-select
-            v-model="newDisplayTopic"
-            :filterable="allowSelectFiltering"
-            allow-create
-            default-first-option
-            placeholder="选择或输入话题"
-            size="small"
-            @visible-change="onTopicSelectVisibleChange"
-            @change="onNewDisplayTopicChange"
-          >
-            <el-option
-              v-for="topic in topicsForSelectedType"
-              :key="topic.name"
-              :label="`${topic.name} (${topic.messageType})`"
-              :value="topic.name"
-            />
-          </el-select>
-        </label>
-      </div>
-
-      <template #footer>
-        <el-button size="small" @click="isCreateOpen = false">Cancel</el-button>
-        <el-button size="small" type="primary" @click="addDisplayTopic">OK</el-button>
-      </template>
-    </el-dialog>
+    <DisplayDialog
+      ref="createDialog"
+      :available-topics="availableTopics"
+      :is-loading-topics="isLoadingTopics"
+      :allow-select-filtering="allowSelectFiltering"
+      :refresh="loadAvailableTopics"
+      @add="addDisplayTopic"
+    />
   </div>
 </template>
 
@@ -608,12 +538,10 @@ import { computed, ref, watch } from 'vue'
 import { Plus, CopyDocument, Delete, View, Hide } from '@element-plus/icons-vue'
 import { useConnectionStore } from '../../composables/useConnectionStore'
 import { flightIndicators, flightTopics, flightTopicOptions, setFlightTopic, flightVoiceEnabled, flightVoiceSupported } from '../../composables/flightTelemetryTopics'
-import { getThemeColor } from '../../utils/theme'
-import { ROS_TOPICS } from '../../config/rosTopics'
-import { systemMessage } from '../../composables/useSystemMessage'
+import DisplayDialog from './DisplayDialog.vue'
+import { useDisplayEditor } from '../../composables/useDisplayEditor.js'
 import { shouldUseNonTypingSelect } from '../../utils/inputCapabilities'
-import { cloudLegend, paletteGradient, palettes } from '../../utils/pointCloudColors'
-import { normalizePointCloudConfig } from '../../utils/pointCloudConfig.js'
+import { paletteGradient, palettes } from '../../utils/pointCloudColors.js'
 import {
   sourceFrameFromMissingTfError,
   sourceFramesFromDisplayErrors,
@@ -623,6 +551,7 @@ import {
 export default {
   name: 'TopicConfigPanel',
   components: {
+    DisplayDialog,
     Plus,
     CopyDocument,
     Delete,
@@ -667,76 +596,11 @@ export default {
     const showRobotModel = ref(false)
     const showTrajectory = ref(true)
     const trajectoryLength = ref(100)
-    const newDisplayTopic = ref('')
-    const newDisplayType = ref('')
-    const selectedDisplayId = ref('global')
-    const isCreateOpen = ref(false)
-    const createMode = ref('topic')
-    let displayIdCounter = 0
-    const isPathMessageType = (messageType = '') => {
-      return messageType.includes('Path') || messageType.includes('PositionCommand')
-    }
-
-    const createDefaultDisplayConfig = (messageType) => {
-      if (isPathMessageType(messageType || '')) {
-        return {
-          lineWidth: 2,
-          color: getThemeColor('--axis-y')
-        }
-      }
-      if ((messageType || '').includes('MarkerArray')) {
-        return {
-          color: '',
-          opacity: 1
-        }
-      }
-      return {}
-    }
-
-    const normalizeDisplayConfig = (messageType, config = {}) => {
-      if (messageType?.endsWith('/PointCloud2')) return normalizePointCloudConfig(config)
-      return { ...createDefaultDisplayConfig(messageType), ...config }
-    }
-
-    const createDisplayTopic = (name, messageType, visible = true, config = {}) => ({
-      id: `display_${++displayIdCounter}`,
-      name,
-      messageType,
-      visible,
-      previousName: name,
-      error: '',
-      notice: '',
-      pointCount: 0,
-      legend: null,
-      expanded: false,
-      config: normalizeDisplayConfig(messageType, config)
-    })
-    const createDefaultDisplayTopics = () => [
-      createDisplayTopic(ROS_TOPICS.pointCloud, 'sensor_msgs/msg/PointCloud2'),
-      createDisplayTopic(ROS_TOPICS.odom, 'nav_msgs/msg/Odometry'),
-      createDisplayTopic(ROS_TOPICS.goalMarker, 'visualization_msgs/msg/MarkerArray'),
-      createDisplayTopic(ROS_TOPICS.path, 'nav_msgs/msg/Path'),
-      createDisplayTopic(ROS_TOPICS.inflatedMap, 'sensor_msgs/msg/PointCloud2')
-    ].filter(display => display.name)
-    const displayTopics = ref(props.displays.length > 0
-      ? props.displays.map(display => createDisplayTopic(display.name, display.messageType, display.visible !== false, display.config))
-      : createDefaultDisplayTopics()
-    )
-    const selectedDisplay = computed(() =>
-      displayTopics.value.find(display => display.id === selectedDisplayId.value) || null
-    )
-    const topicsForSelectedType = computed(() => {
-      return topicsMatchingMessageType(availableTopics.value, newDisplayType.value)
-    })
+    const createDialog = ref(null)
+    const editor = useDisplayEditor(props, emit, availableTopics)
+    const { displayTopics, selectedDisplayId, applyDisplays, getDisplays, setDisplayStatus } = editor
     const topicsForDisplay = display =>
       topicsMatchingMessageType(availableTopics.value, display?.messageType)
-    const availableMessageTypes = computed(() => {
-      return [...new Set(
-        availableTopics.value
-          .map(topic => topic.messageType)
-          .filter(messageType => messageType && messageType !== 'unknown')
-      )].sort((a, b) => a.localeCompare(b))
-    })
     const availableOdomTopics = computed(() =>
       topicsMatchingMessageType(availableTopics.value, 'nav_msgs/msg/Odometry')
     )
@@ -760,10 +624,6 @@ export default {
         for (const item of flightIndicators) {
           const name = flightTopics[item.key]
           if (name) setFlightTopic(item, name, availableTopics.value)
-        }
-        if (!availableMessageTypes.value.includes(newDisplayType.value)) {
-          newDisplayType.value = availableMessageTypes.value[0] || ''
-          newDisplayTopic.value = ''
         }
       } finally {
         isLoadingTopics.value = false
@@ -800,191 +660,16 @@ export default {
       updatePositionSettings()
     }
 
-    const emitDisplayTopicChange = (action, display, extra = {}) => {
-      emit('display-topic-change', {
-        action,
-        display: {
-          name: display.name,
-          messageType: display.messageType,
-          visible: display.visible,
-          config: normalizeDisplayConfig(display.messageType, display.config)
-        },
-        ...extra
-      })
-    }
-
-    const onNewDisplayTopicChange = (topicName) => {
-      const found = availableTopics.value.find(topic => topic.name === topicName)
-      if (found && found.messageType && found.messageType !== 'unknown') {
-        newDisplayType.value = found.messageType
-      }
-    }
-
-    const addDisplayTopic = () => {
-      if (createMode.value === 'topic') {
-        const selectedTopic = availableTopics.value.find(topic => topic.name === newDisplayTopic.value)
-        if (selectedTopic?.messageType && selectedTopic.messageType !== 'unknown') {
-          newDisplayType.value = selectedTopic.messageType
-        }
-      }
-      if (!newDisplayTopic.value || !newDisplayType.value) {
-        systemMessage.warning('请选择话题和消息类型')
-        return
-      }
-      const existing = displayTopics.value.find(display => display.name === newDisplayTopic.value)
-      if (existing) {
-        existing.visible = true
-        existing.messageType = newDisplayType.value
-        existing.config = normalizeDisplayConfig(existing.messageType, existing.config)
-        emitDisplayTopicChange('update', existing, { oldName: existing.previousName || existing.name })
-        existing.previousName = existing.name
-        selectedDisplayId.value = existing.id
-        isCreateOpen.value = false
-        return
-      }
-      const display = createDisplayTopic(newDisplayTopic.value, newDisplayType.value, true)
-      display.expanded = true
-      displayTopics.value.push(display)
-      emitDisplayTopicChange('add', display)
-      selectedDisplayId.value = display.id
-      isCreateOpen.value = false
-      newDisplayTopic.value = ''
-    }
-
-    const openCreateDialog = async () => {
-      isCreateOpen.value = true
-      await loadAvailableTopics()
-      createMode.value = availableTopics.value.length > 0 ? 'topic' : 'type'
-      if (!availableMessageTypes.value.includes(newDisplayType.value)) {
-        newDisplayType.value = availableMessageTypes.value[0] || ''
-      }
-    }
-
     const onTopicSelectVisibleChange = (visible) => {
       if (visible) {
         loadAvailableTopics()
       }
     }
 
-    const selectTopic = (topic) => {
-      newDisplayTopic.value = topic.name
-      onNewDisplayTopicChange(topic.name)
-    }
-
-    const selectDisplayType = (type) => {
-      newDisplayType.value = type
-      const selectedTopic = availableTopics.value.find(topic => topic.name === newDisplayTopic.value)
-      if (selectedTopic && selectedTopic.messageType !== type) {
-        newDisplayTopic.value = ''
-      }
-    }
-
-    const rememberDisplayName = (display) => {
-      display.previousName = display.name
-    }
-
-    const updateDisplayTopic = (display) => {
-      const selectedTopic = availableTopics.value.find(topic => topic.name === display.name)
-      if (selectedTopic?.messageType && selectedTopic.messageType !== 'unknown') {
-        display.messageType = selectedTopic.messageType
-      }
-      if (!display.name || !display.messageType) return
-      if (display.previousName !== display.name) {
-        display.pointCount = 0
-        display.legend = null
-        display.error = display.notice = ''
-      }
-      display.config = normalizeDisplayConfig(display.messageType, display.config)
-      emitDisplayTopicChange('update', display, { oldName: display.previousName || display.name })
-      display.previousName = display.name
-    }
-
-    const toggleDisplayTopic = (display) => {
-      emitDisplayTopicChange(display.visible ? 'show' : 'hide', display)
-    }
-
-    const toggleDisplayVisible = (display) => {
-      display.visible = !display.visible
-      if (!display.visible) {
-        display.pointCount = 0
-        display.legend = null
-      }
-      toggleDisplayTopic(display)
-    }
-
-    const removeDisplayTopic = (display) => {
-      displayTopics.value = displayTopics.value.filter(item => item.id !== display.id)
-      emitDisplayTopicChange('remove', display)
-      if (selectedDisplayId.value === display.id) {
-        selectedDisplayId.value = 'global'
-      }
-    }
-
-    const removeSelectedDisplay = () => {
-      if (selectedDisplay.value) {
-        removeDisplayTopic(selectedDisplay.value)
-      }
-    }
-
-    const duplicateSelectedDisplay = () => {
-      if (!selectedDisplay.value) return
-      const source = selectedDisplay.value
-      const copy = createDisplayTopic(source.name, source.messageType, source.visible, source.config)
-      copy.expanded = true
-      displayTopics.value.push(copy)
-      emitDisplayTopicChange(copy.visible ? 'add' : 'hide', copy)
-      selectedDisplayId.value = copy.id
-    }
-
     const toggleGlobalOptions = () => {
       selectedDisplayId.value = 'global'
       globalExpanded.value = !globalExpanded.value
     }
-
-    const toggleDisplayExpanded = (display) => {
-      selectedDisplayId.value = display.id
-      display.expanded = !display.expanded
-    }
-
-    const displayTypeLabel = (messageType) => {
-      const parts = (messageType || '').split('/')
-      return parts[parts.length - 1] || 'Display'
-    }
-
-    const displayLabel = (display) => {
-      return display.name || displayTypeLabel(display.messageType)
-    }
-
-    const isPointCloudDisplay = (display) => (display.messageType || '').includes('PointCloud2')
-
-    const isPathDisplay = (display) => isPathMessageType(display.messageType || '')
-
-    const isMarkerArrayDisplay = (display) => (display.messageType || '').includes('MarkerArray')
-
-    const applyDisplayTopics = () => {
-      displayTopics.value.forEach(display => {
-        emitDisplayTopicChange(display.visible ? 'add' : 'hide', display)
-      })
-    }
-
-    const applyDisplays = (displays) => {
-      displayTopics.value.forEach(display => emitDisplayTopicChange('remove', display))
-      const nextDisplays = Array.isArray(displays) && displays.length > 0
-        ? displays
-        : createDefaultDisplayTopics()
-      displayTopics.value = nextDisplays
-        .filter(display => display.name && display.messageType)
-        .map(display => createDisplayTopic(display.name, display.messageType, display.visible !== false, display.config))
-      selectedDisplayId.value = 'global'
-      applyDisplayTopics()
-    }
-
-    const getDisplays = () => displayTopics.value.map(display => ({
-      name: display.name,
-      messageType: display.messageType,
-      visible: display.visible,
-      config: normalizeDisplayConfig(display.messageType, display.config)
-    }))
 
     const setFixedFrameSilently = (frameId) => {
       fixedFrame.value = frameId || 'map'
@@ -1005,19 +690,6 @@ export default {
 
     const setFollowFrameSilently = (frameId) => {
       followFrame.value = frameId || ''
-    }
-
-    const setDisplayStatus = (topic, error = '', notice = '', pointCount = 0, coloring = null) => {
-      const display = displayTopics.value.find(item => item.name === topic)
-      if (display) {
-        display.error = error
-        display.notice = notice
-        display.pointCount = pointCount
-        const legend = cloudLegend(coloring)
-        if (!legend || !display.legend || Object.keys(legend).some(key => legend[key] !== display.legend[key])) {
-          display.legend = legend
-        }
-      }
     }
 
     watch(
@@ -1041,7 +713,8 @@ export default {
     return {
       allowSelectFiltering,
       availableTopics,
-      availableMessageTypes,
+      ...editor,
+      createDialog,
       availableOdomTopics,
       flightIndicators,
       flightTopics,
@@ -1057,53 +730,26 @@ export default {
       showTrajectory,
       trajectoryLength,
       selectableFrameIds,
-      displayTopics,
-      selectedDisplay,
-      topicsForSelectedType,
       topicsForDisplay,
-      selectedDisplayId,
-      isCreateOpen,
       isLoadingTopics,
-      createMode,
-      newDisplayTopic,
-      newDisplayType,
       toggleGlobalOptions,
-      toggleDisplayExpanded,
-      displayTypeLabel,
-      displayLabel,
-      isPointCloudDisplay,
       palettes,
       paletteGradient,
-      isPathDisplay,
-      isMarkerArrayDisplay,
       updateFixedFrame,
       updateFollowFrame,
       updateOdomTopic,
       updatePositionSettings,
       loadAvailableTopics,
-      onNewDisplayTopicChange,
       onTopicSelectVisibleChange,
-      openCreateDialog,
-      selectTopic,
-      selectDisplayType,
-      addDisplayTopic,
-      duplicateSelectedDisplay,
-      rememberDisplayName,
-      emitDisplayTopicChange,
-      updateDisplayTopic,
       missingTfSourceFrame,
-      useDisplaySourceFrame,
-      toggleDisplayTopic,
-      toggleDisplayVisible,
-      removeDisplayTopic,
-      removeSelectedDisplay
+      useDisplaySourceFrame
     }
   }
 }
 </script>
 
 <style scoped>
-.rviz-displays {
+.topic-config-panel {
   height: 100%;
   min-height: 0;
   overflow: hidden;
@@ -1358,111 +1004,4 @@ export default {
   color: var(--text-primary);
 }
 
-:global(.rviz-create-dialog) {
-  --el-dialog-bg-color: var(--bg-panel);
-  --el-dialog-title-font-size: 14px;
-  border: 1px solid var(--border);
-}
-
-:global(.rviz-create-dialog .el-dialog__header) {
-  display: none;
-}
-
-:global(.rviz-create-dialog .el-dialog__body) {
-  padding: 10px 12px;
-  color: var(--text-primary);
-}
-
-:global(.rviz-create-dialog .el-dialog__footer) {
-  padding: 8px 12px 12px;
-}
-
-.topic-browser,
-.display-type-browser {
-  height: 210px;
-  overflow: auto;
-  border: 1px solid var(--border);
-  background: var(--bg-app);
-}
-
-.topic-browser-toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  min-height: 30px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-panel);
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
-.topic-choice,
-.type-choice {
-  width: 100%;
-  min-height: 34px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
-  padding: 6px 8px;
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  background: transparent;
-  color: var(--text-primary);
-  text-align: left;
-  cursor: pointer;
-}
-
-.topic-choice:hover,
-.type-choice:hover {
-  background: var(--bg-hover);
-}
-
-.topic-choice.active,
-.type-choice.active {
-  background: var(--accent-soft);
-}
-
-.topic-choice small,
-.type-choice small {
-  overflow: hidden;
-  color: var(--text-secondary);
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.empty-topics {
-  padding: 22px 8px;
-  color: var(--text-muted);
-  font-size: 12px;
-  text-align: center;
-}
-
-.create-form {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 10px;
-  margin-top: 10px;
-}
-
-.create-form label {
-  display: grid;
-  gap: 5px;
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
-.create-form-single {
-  grid-template-columns: 1fr;
-}
-
-@media (max-width: 560px) {
-  .create-form {
-    grid-template-columns: 1fr;
-  }
-}
 </style>

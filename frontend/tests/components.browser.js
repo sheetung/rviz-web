@@ -67,6 +67,11 @@ async function chartLifecycle() {
     await nextTick()
     vm.expandTopic({ value: '/test/debug', messageType: 'test_msgs/msg/Telemetry' })
     check(handlers.has('/test/debug'), 'Custom field discovery did not start')
+    handlers.get('/test/debug').callback({ state: { voltage: 23.5 } })
+    check(!handlers.has('/test/debug') && vm.getTopicFields({ value: '/test/debug' })[0].path === 'state.voltage',
+      'Field discovery must release its temporary subscription')
+    vm.expandTopic({ value: '/test/pending', messageType: 'test_msgs/msg/Telemetry' })
+    check(handlers.has('/test/pending'), 'Expected active discovery before unmount')
   } finally {
     app.unmount()
   }
@@ -130,7 +135,7 @@ function layerLifecycle(scene, status) {
 
 async function workbench() {
   const none = () => null
-  const { app, vm, handlers } = mount({
+  const { app, vm, handlers, store } = mount({
     ...MainLayout,
     components: { ...MainLayout.components, AsyncSettingsPanel: none, RtspVideoOverlay: none }
   })
@@ -154,6 +159,9 @@ async function workbench() {
       original(name, error, notice, count, colors)
     }
     layerLifecycle(vm.scene3dRef, status)
+    vm.onFollowFrameChange('body')
+    vm.resetSceneCamera()
+    check(vm.settingsSnapshot.followFrame === '' && vm.scene3dRef.getCameraState().projection === 'perspective', 'Camera reset')
     vm.onDisplayConfigApply([display])
     check(panel.getDisplays()[0].config.accumulate, 'Lost display configuration')
     const stream = handlers.get(topic)
@@ -171,6 +179,21 @@ async function workbench() {
     check(workers.size === 1, 'Expected one cloud worker')
     vm.onDisplayConfigApply([])
     check(!handlers.has(topic) && !panel.getDisplays().length, 'Display removal did not unsubscribe')
+    store.getTopics = async () => [{ name: topic, message_type: display.messageType }]
+    store.isConnected = true
+    vm.onDisplayConfigApply([{ ...display, visible: false }])
+    await nextTick()
+    check(!handlers.has(topic), 'Hidden cloud should not be subscribed')
+    document.querySelector('.display-actions button').click()
+    await until(() => document.querySelector('.topic-choice'), 'Add by topic')
+    document.querySelector('.topic-choice').click()
+    await nextTick()
+    document.querySelector('.el-dialog__footer .el-button--primary').click()
+    await until(() => handlers.get(topic)?.options.incremental, 'Re-adding a hidden display must subscribe')
+    check(panel.getDisplays().length === 1, 'Duplicate display after re-adding')
+    vm.onSettingsUpdate({ type: 'layout', sceneWidth: 64, collapsedPanels: { chart: false } })
+    vm.captureSceneState()
+    check(vm.sceneWidth === 64 && vm.showChartDock, 'Workspace layout restoration')
     let finish
     videoApi.createSession = () => new Promise(resolve => { finish = resolve })
     videoApi.deleteSession = async id => { released.push(id) }
