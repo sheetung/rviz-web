@@ -466,12 +466,12 @@ export default {
 
 .tool-hint {
   position: absolute;
-  bottom: 12px;
-  left: 12px;
-  z-index: 25;
-  opacity: 0.9;
-  transition: opacity 0.2s ease;
-  max-width: calc(100% - 24px);
+  bottom: var(--viewport-bottom, 12px);
+  right: var(--hud-right, 376px);
+  z-index: 35;
+  opacity: 0.92;
+  transition: opacity 0.2s ease, bottom 0.18s ease;
+  max-width: min(420px, calc(100% - 100px));
   pointer-events: none;
 }
 
@@ -481,11 +481,11 @@ export default {
 
 .hint-content {
   background: var(--surface-glass);
-  backdrop-filter: blur(14px) saturate(140%);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
   color: var(--text-secondary);
-  padding: 6px 12px;
-  border-radius: 999px;
+  padding: 7px 12px;
+  border-radius: 12px;
   font-family: var(--font-sans);
   font-size: 11.5px;
   border: 1px solid var(--border-strong);
@@ -494,6 +494,12 @@ export default {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+@media (max-width: 1220px) {
+  .tool-hint {
+    display: none;
+  }
 }
 
 .follow-frame-hint {

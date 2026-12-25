@@ -53,6 +53,24 @@
           <el-option label="浅色" value="light" />
         </el-select>
       </div>
+      <div class="field-row">
+        <label>强调色</label>
+        <div class="accent-swatches" role="radiogroup" aria-label="强调色">
+          <button
+            v-for="preset in accentPresets"
+            :key="preset.id"
+            type="button"
+            class="accent-swatch"
+            :class="{ active: selectedAccent === preset.id }"
+            :style="{ '--swatch': selectedTheme === 'light' ? preset.light : preset.dark }"
+            :title="preset.label"
+            :aria-label="preset.label"
+            :aria-checked="selectedAccent === preset.id"
+            role="radio"
+            @click="chooseAccent(preset.id)"
+          />
+        </div>
+      </div>
     </section>
 
     <section class="settings-section">
@@ -106,6 +124,7 @@ import { systemMessage } from '../../composables/useSystemMessage'
 import {
   defaultWorkspace, forgetConfig, normalizeConfigName, rememberConfig, workspaceStem, workspaceSuffix
 } from '../../utils/startupConfig'
+import { ACCENT_PRESETS, applyAccent, getSavedAccent } from '../../utils/accentTheme.js'
 
 export default {
   name: 'SettingsPanel',
@@ -162,8 +181,15 @@ export default {
 
     const selectedTheme = computed({
       get: () => props.settingsSnapshot.appearance?.theme === 'light' ? 'light' : 'dark',
-      set: (theme) => emit('settings-update', { type: 'appearance', theme })
+      set: (theme) => {
+        emit('settings-update', { type: 'appearance', theme })
+        applyAccent(selectedAccent.value, theme)
+      }
     })
+    const selectedAccent = ref(getSavedAccent())
+    const chooseAccent = (id) => {
+      selectedAccent.value = applyAccent(id, selectedTheme.value)
+    }
 
     const displayCount = computed(() => props.displaySnapshot.length)
 
@@ -335,6 +361,9 @@ export default {
       sceneSummary,
       layoutSummary,
       selectedTheme,
+      accentPresets: ACCENT_PRESETS,
+      selectedAccent,
+      chooseAccent,
       displayCount,
       saveConfig,
       loadSelectedConfig: () => openWorkspace(),
@@ -404,6 +433,32 @@ export default {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+}
+
+.accent-swatches {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 0;
+}
+
+.accent-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: var(--swatch);
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.accent-swatch:hover {
+  transform: scale(1.1);
+}
+
+.accent-swatch.active {
+  box-shadow: 0 0 0 2px var(--bg-panel), 0 0 0 4px var(--swatch);
 }
 
 .config-select {

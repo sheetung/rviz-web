@@ -1,6 +1,14 @@
 <template>
   <div class="topic-config-panel">
     <section class="displays-tree">
+      <div class="display-filter">
+        <el-input
+          v-model="displayFilter"
+          size="small"
+          placeholder="搜索已添加话题或类型…"
+          clearable
+        />
+      </div>
       <div class="tree-list">
         <div
           class="tree-row global-row"
@@ -151,7 +159,7 @@
         </div>
         </template>
 
-        <template v-for="display in displayTopics" :key="display.id">
+        <template v-for="display in filteredDisplayTopics" :key="display.id">
           <div
             class="tree-row display-row"
             :class="{ selected: selectedDisplayId === display.id, disabled: !display.visible }"
@@ -589,6 +597,7 @@ export default {
     const connection = useConnectionStore()
     const allowSelectFiltering = !shouldUseNonTypingSelect()
     const availableTopics = ref([])
+    const displayFilter = ref('')
     const isLoadingTopics = ref(false)
     const fixedFrame = ref('map')
     const followFrame = ref('')
@@ -600,6 +609,13 @@ export default {
     const createDialog = ref(null)
     const editor = useDisplayEditor(props, emit, availableTopics)
     const { displayTopics, selectedDisplayId, applyDisplays, getDisplays, setDisplayStatus } = editor
+    const filteredDisplayTopics = computed(() => {
+      const q = displayFilter.value.trim().toLowerCase()
+      if (!q) return displayTopics.value
+      return displayTopics.value.filter(d =>
+        d.name.toLowerCase().includes(q) || d.messageType.toLowerCase().includes(q)
+      )
+    })
     const usedTopicNames = computed(() => new Set(displayTopics.value.map(display => display.name)))
     const topicsForDisplay = display =>
       topicsMatchingMessageType(availableTopics.value, display?.messageType)
@@ -716,6 +732,8 @@ export default {
     return {
       allowSelectFiltering,
       availableTopics,
+      displayFilter,
+      filteredDisplayTopics,
       ...editor,
       createDialog,
       availableOdomTopics,
@@ -771,11 +789,16 @@ export default {
   background: transparent;
 }
 
+.display-filter {
+  padding: 6px 8px 2px;
+  flex: 0 0 auto;
+}
+
 .tree-list {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 6px;
+  padding: 4px 6px 6px;
   display: flex;
   flex-direction: column;
   gap: 3px;

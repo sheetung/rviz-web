@@ -1,151 +1,16 @@
 <template>
   <div class="main-layout">
-    <div class="main-content" :class="{ 'sidebar-collapsed': sidebarCollapsed, 'tools-expanded': showMoreTools }" :style="{ '--tablet-sidebar-width': `${tabletSidebarWidth}px`, '--drawer-height': drawerHeight === null ? 'min(40%, 420px)' : `${drawerHeight}px`, gridTemplateColumns: sidebarCollapsed ? 'minmax(0, 1fr) 16px' : `minmax(0, ${sceneWidth}fr) 16px minmax(320px, ${100 - sceneWidth}fr)` }">
+    <div
+      class="main-content"
+      :class="{
+        'sidebar-collapsed': sidebarCollapsed,
+        'chart-open': showChartDock
+      }"
+      :style="layoutVars"
+    >
+      <!-- Full-bleed 3D WebGL stage -->
       <section class="scene-section">
         <div class="scene-panel">
-          <div class="scene-header">
-            <h3>点云视图</h3>
-            <div class="scene-controls">
-              <div class="tool-group">
-                <el-button size="small" :type="activeSceneTool === 'move' ? 'primary' : 'default'" title="移动相机 (M)" @click="activateSceneTool('move')" class="tool-btn">
-                  <el-icon :size="14"><VideoCamera /></el-icon>
-                  <span class="tool-label">移动</span><kbd>M</kbd>
-                </el-button>
-                <el-button size="small" :type="activeSceneTool === '2d_goal' ? 'primary' : 'default'" title="2D 目标 (G)" :disabled="readOnlyBackend" @click="activateSceneTool('2d_goal')" class="tool-btn">
-                  <el-icon :size="14"><Flag /></el-icon>
-                  <span class="tool-label">目标</span><kbd>G</kbd>
-                </el-button>
-                <el-button size="small" :type="activeSceneTool === '2d_pose' ? 'primary' : 'default'" title="2D 初始位姿" :disabled="readOnlyBackend" @click="activateSceneTool('2d_pose')" class="tool-btn">
-                  <el-icon :size="14"><Location /></el-icon>
-                  <span class="tool-label">位姿</span>
-                </el-button>
-              </div>
-              <span class="tool-separator"></span>
-              <div class="tool-group view-tool-group">
-                <el-button size="small" title="刷新点云 (R)" @click="refreshPointClouds" class="tool-btn joined-tool-first">
-                  <el-icon :size="14"><Refresh /></el-icon>
-                  <kbd>R</kbd>
-                </el-button>
-                <el-button size="small" @click="toggleGrid" :type="sceneShowGrid ? 'primary' : 'default'" class="tool-btn joined-tool-middle" title="切换网格">
-                  <el-icon :size="14"><Grid /></el-icon>
-                </el-button>
-                <el-button size="small" @click="toggleAxes" :type="sceneShowAxes ? 'primary' : 'default'" class="tool-btn joined-tool-middle" title="切换坐标轴">
-                  <el-icon :size="14"><Connection /></el-icon>
-                </el-button>
-                <el-dropdown trigger="click" @command="setSceneViewPreset">
-                  <el-button size="small" class="tool-btn joined-tool-last" title="视角预设">
-                    <el-icon :size="14"><View /></el-icon>
-                    <el-icon class="dropdown-caret"><ArrowDown /></el-icon>
-                  </el-button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                      <el-dropdown-item command="top">俯视图</el-dropdown-item>
-                      <el-dropdown-item command="side">侧视图</el-dropdown-item>
-                      <el-dropdown-item command="iso">等距图</el-dropdown-item>
-                      <el-dropdown-item command="configured" divided>恢复配置视角</el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
-                <el-button size="small" class="tool-btn" title="重置相机：停止跟随、回到原点等距视角、显示网格与坐标轴" @click="resetSceneCamera">
-                  <el-icon :size="14"><RefreshLeft /></el-icon>
-                </el-button>
-              </div>
-              <el-button class="more-tools-control more-tools-btn" :class="{ 'is-open': showMoreTools }" title="更多工具" aria-label="更多工具" :aria-expanded="showMoreTools" aria-controls="extra-scene-tools" @click="showMoreTools = !showMoreTools">
-                <el-icon :size="16"><MoreFilled /></el-icon>
-              </el-button>
-              <div id="extra-scene-tools" class="extra-scene-tools">
-                <span class="tool-separator"></span>
-                <div class="tool-group">
-                  <el-button-group>
-                    <el-button size="small" class="tool-btn" title="截图并下载" @click="captureSceneScreenshot">
-                      <el-icon :size="14"><Camera /></el-icon>
-                    </el-button>
-                    <el-button
-                      size="small"
-                      class="tool-btn"
-                      :class="{ 'recording-active': isSceneRecording }"
-                      :type="isSceneRecording ? 'danger' : 'default'"
-                      :title="isSceneRecording ? '结束录像并下载' : '开始录像'"
-                      @click="toggleSceneRecording"
-                    >
-                      <el-icon :size="14">
-                        <VideoPause v-if="isSceneRecording" />
-                        <VideoCamera v-else />
-                      </el-icon>
-                    </el-button>
-                  </el-button-group>
-                </div>
-                <span class="tool-separator"></span>
-                <div class="tool-group">
-                  <el-popover
-                    v-model:visible="showRtspConnection"
-                    placement="bottom-end"
-                    :width="340"
-                    :hide-after="0"
-                    trigger="click"
-                    popper-class="rtsp-connection-popper"
-                  >
-                    <template #reference>
-                      <el-button
-                        size="small"
-                        :type="showRtspVideo ? 'primary' : 'default'"
-                        :loading="rtspConnecting"
-                        class="tool-btn"
-                        title="RTSP 视频连接"
-                      >
-                        <el-icon :size="14"><Monitor /></el-icon>
-                        <el-icon class="dropdown-caret" :class="{ open: showRtspConnection }"><ArrowDown /></el-icon>
-                      </el-button>
-                    </template>
-
-                    <div class="rtsp-connection-panel">
-                      <div class="rtsp-connection-header">
-                        <div>
-                          <strong>RTSP 视频连接</strong>
-                          <small>{{ rtspReady ? '视频流已连接' : showRtspVideo ? '正在连接视频流' : '输入网络流地址后连接' }}</small>
-                        </div>
-                        <span class="rtsp-status-dot" :class="{ connected: rtspReady, connecting: rtspConnecting || (showRtspVideo && !rtspReady) }"></span>
-                      </div>
-
-                      <label for="rtsp-toolbar-source">网络流地址</label>
-                      <el-input
-                        id="rtsp-toolbar-source"
-                        v-model="rtspInputUrl"
-                        size="small"
-                        placeholder="rtsp://127.0.0.1:8554/1"
-                        clearable
-                        @keyup.enter="connectRtspVideo()"
-                      />
-                      <small class="rtsp-config-note">连接成功后，地址和视频窗口布局会随工作区保存。</small>
-
-                      <div class="rtsp-connection-actions">
-                        <el-button
-                          size="small"
-                          type="primary"
-                          :loading="rtspConnecting"
-                          @click="connectRtspVideo()"
-                        >
-                          {{ showRtspVideo ? '切换视频流' : '连接' }}
-                        </el-button>
-                        <el-button
-                          v-if="showRtspVideo"
-                          size="small"
-                          type="danger"
-                          plain
-                          @click="disconnectRtspVideo()"
-                        >
-                          关闭视频
-                        </el-button>
-                      </div>
-                    </div>
-                  </el-popover>
-                  <el-button size="small" :type="showChartDock ? 'primary' : 'default'" @click="toggleChartDock" class="tool-btn" title="数据图表">
-                    <el-icon :size="14"><DataAnalysis /></el-icon>
-                  </el-button>
-                </div>
-              </div>
-            </div>
-          </div>
           <div class="scene-content">
             <Scene3D
               ref="scene3dRef"
@@ -171,40 +36,320 @@
             />
           </div>
         </div>
-
-          <button
-            type="button"
-            class="chart-dock-resize-handle"
-            :class="{ 'chart-dock-collapsed': !showChartDock }"
-            :title="showChartDock ? '点击收起数据图表，拖动调整高度' : '展开数据图表'"
-            :aria-label="showChartDock ? '收起数据图表' : '展开数据图表'"
-            :aria-expanded="showChartDock"
-            aria-controls="chart-dock-content"
-            @pointerdown="startChartDockResize"
-            @pointermove="handleChartDockMove"
-            @pointerup="stopChartDockResize"
-            @pointercancel="cancelChartDockResize"
-            @lostpointercapture="cancelChartDockResize"
-            @click="onChartDockClick"
-          >
-            <span class="splitter-grip" aria-hidden="true">
-              <svg class="splitter-chevron" viewBox="0 0 16 16" focusable="false">
-                <path :d="showChartDock ? 'M4 6 L8 10 L12 6' : 'M4 10 L8 6 L12 10'" />
-              </svg>
-            </span>
-          </button>
-          <div v-show="showChartDock" id="chart-dock-content" class="chart-dock-panel">
-          <WorkbenchPanel
-            id="chart"
-            title="数据图表"
-            panel-class="chart-dock-panel"
-            :style="getChartDockStyle()"
-          >
-            <ChartPanel :compact="true" :active="showChartDock" />
-          </WorkbenchPanel>
-          </div>
       </section>
 
+      <!-- Floating Left Icon Rail -->
+      <nav class="left-rail glass-surface" aria-label="主导航">
+        <button
+          type="button"
+          class="rail-btn rail-brand"
+          title="CloudTrace · 切换右侧面板"
+          aria-label="切换右侧面板"
+          @click="toggleSidebar"
+        >
+          <img src="/cloudtrace.svg" width="22" height="22" alt="" />
+        </button>
+
+        <div class="rail-sep" aria-hidden="true"></div>
+
+        <button
+          type="button"
+          class="rail-btn"
+          :class="{ active: !sidebarCollapsed && activePanel === 'topics' }"
+          title="Displays 显示图层"
+          aria-label="Displays 显示图层"
+          @click="openRailPanel('topics')"
+        >
+          <el-icon :size="18"><Menu /></el-icon>
+        </button>
+
+        <button
+          type="button"
+          class="rail-btn"
+          :class="{ active: !sidebarCollapsed && activePanel === 'poseGoal' }"
+          title="位姿与目标"
+          aria-label="位姿与目标"
+          @click="openRailPanel('poseGoal')"
+        >
+          <el-icon :size="18"><Aim /></el-icon>
+        </button>
+
+        <button
+          type="button"
+          class="rail-btn"
+          :class="{ active: showChartDock }"
+          title="实时数据曲线"
+          aria-label="实时数据曲线"
+          @click="toggleChartDock"
+        >
+          <el-icon :size="18"><DataAnalysis /></el-icon>
+        </button>
+
+        <el-popover
+          v-model:visible="showRtspConnection"
+          placement="right-start"
+          :width="320"
+          :hide-after="0"
+          trigger="click"
+          popper-class="rtsp-connection-popper"
+        >
+          <template #reference>
+            <button
+              type="button"
+              class="rail-btn rail-video-btn"
+              :class="{ active: showRtspVideo || showRtspConnection }"
+              title="RTSP 视频"
+              aria-label="RTSP 视频"
+            >
+              <el-icon :size="18"><Monitor /></el-icon>
+              <span
+                v-if="showRtspVideo"
+                class="rail-live-dot"
+                :class="{ connected: rtspReady }"
+                aria-hidden="true"
+              ></span>
+            </button>
+          </template>
+
+          <div class="rtsp-connection-panel">
+            <div class="rtsp-connection-header">
+              <div>
+                <strong>RTSP 视频连接</strong>
+                <small>{{ rtspReady ? '视频流已连接' : showRtspVideo ? '正在连接视频流' : '输入网络流地址后连接' }}</small>
+              </div>
+              <span class="rtsp-status-dot" :class="{ connected: rtspReady, connecting: rtspConnecting || (showRtspVideo && !rtspReady) }"></span>
+            </div>
+
+            <label for="rtsp-toolbar-source">网络流地址</label>
+            <el-input
+              id="rtsp-toolbar-source"
+              v-model="rtspInputUrl"
+              size="small"
+              placeholder="rtsp://127.0.0.1:8554/1"
+              clearable
+              @keyup.enter="connectRtspVideo()"
+            />
+            <small class="rtsp-config-note">连接成功后，地址和视频窗口布局会随工作区保存。</small>
+
+            <div class="rtsp-connection-actions">
+              <el-button
+                size="small"
+                type="primary"
+                :loading="rtspConnecting"
+                @click="connectRtspVideo()"
+              >
+                {{ showRtspVideo ? '切换视频流' : '连接' }}
+              </el-button>
+              <el-button
+                v-if="showRtspVideo"
+                size="small"
+                type="danger"
+                plain
+                @click="disconnectRtspVideo()"
+              >
+                关闭视频
+              </el-button>
+            </div>
+          </div>
+        </el-popover>
+
+        <button
+          type="button"
+          class="rail-btn"
+          :class="{ active: !sidebarCollapsed && activePanel === 'settings' }"
+          title="工作区与设置"
+          aria-label="工作区与设置"
+          @click="openRailPanel('settings')"
+        >
+          <el-icon :size="18"><Setting /></el-icon>
+        </button>
+
+        <div class="rail-spacer"></div>
+
+        <button
+          type="button"
+          class="rail-btn"
+          :title="isLightTheme ? '切换到深色主题' : '切换到浅色主题'"
+          :aria-label="isLightTheme ? '切换到深色主题' : '切换到浅色主题'"
+          @click="toggleThemeQuick"
+        >
+          <el-icon :size="18">
+            <Moon v-if="isLightTheme" />
+            <Sunny v-else />
+          </el-icon>
+        </button>
+
+        <button
+          type="button"
+          class="rail-btn rail-collapse"
+          :title="sidebarCollapsed ? '展开右侧面板' : '收起右侧面板'"
+          :aria-label="sidebarCollapsed ? '展开右侧面板' : '收起右侧面板'"
+          @click="toggleSidebar"
+        >
+          <el-icon :size="16">
+            <ArrowLeft v-if="sidebarCollapsed" />
+            <ArrowRight v-else />
+          </el-icon>
+        </button>
+      </nav>
+
+      <!-- Floating Vertical Interaction Tool Palette -->
+      <div class="tool-palette glass-surface" role="toolbar" aria-label="交互工具">
+        <button
+          type="button"
+          class="float-tool-btn"
+          :class="{ active: activeSceneTool === 'move' }"
+          title="移动相机 (M)"
+          aria-label="移动相机"
+          @click="activateSceneTool('move')"
+        >
+          <el-icon :size="16"><VideoCamera /></el-icon>
+          <span class="float-tool-kbd">M</span>
+        </button>
+        <button
+          type="button"
+          class="float-tool-btn"
+          :class="{ active: activeSceneTool === '2d_goal' }"
+          :disabled="readOnlyBackend"
+          title="2D 目标 (G)"
+          aria-label="2D 目标"
+          @click="activateSceneTool('2d_goal')"
+        >
+          <el-icon :size="16"><Flag /></el-icon>
+          <span class="float-tool-kbd">G</span>
+        </button>
+        <button
+          type="button"
+          class="float-tool-btn"
+          :class="{ active: activeSceneTool === '2d_pose' }"
+          :disabled="readOnlyBackend"
+          title="2D 初始位姿"
+          aria-label="2D 初始位姿"
+          @click="activateSceneTool('2d_pose')"
+        >
+          <el-icon :size="16"><Location /></el-icon>
+        </button>
+      </div>
+
+      <!-- Floating Bottom-Left Viewport Controls (1-click, no hidden menu) -->
+      <div class="viewport-controls glass-surface" role="toolbar" aria-label="视图控制">
+        <button
+          type="button"
+          class="vp-btn"
+          title="刷新点云 (R)"
+          aria-label="刷新点云"
+          @click="refreshPointClouds"
+        >
+          <el-icon :size="15"><Refresh /></el-icon>
+        </button>
+        <button
+          type="button"
+          class="vp-btn"
+          :class="{ active: sceneShowGrid }"
+          title="切换网格"
+          aria-label="切换网格"
+          @click="toggleGrid"
+        >
+          <el-icon :size="15"><Grid /></el-icon>
+        </button>
+        <button
+          type="button"
+          class="vp-btn"
+          :class="{ active: sceneShowAxes }"
+          title="切换坐标轴"
+          aria-label="切换坐标轴"
+          @click="toggleAxes"
+        >
+          <el-icon :size="15"><Connection /></el-icon>
+        </button>
+        <el-dropdown trigger="click" placement="top" @command="setSceneViewPreset">
+          <button type="button" class="vp-btn vp-dropdown-btn" title="视角预设" aria-label="视角预设">
+            <el-icon :size="15"><View /></el-icon>
+            <el-icon :size="10" class="dropdown-caret"><ArrowDown /></el-icon>
+          </button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="top">俯视图</el-dropdown-item>
+              <el-dropdown-item command="side">侧视图</el-dropdown-item>
+              <el-dropdown-item command="iso">等距图</el-dropdown-item>
+              <el-dropdown-item command="configured" divided>恢复配置视角</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+        <button
+          type="button"
+          class="vp-btn"
+          title="重置相机：停止跟随、回到原点等距视角、显示网格与坐标轴"
+          aria-label="重置相机"
+          @click="resetSceneCamera"
+        >
+          <el-icon :size="15"><RefreshLeft /></el-icon>
+        </button>
+        <span class="vp-sep" aria-hidden="true"></span>
+        <button
+          type="button"
+          class="vp-btn"
+          title="截图并下载 PNG"
+          aria-label="截图"
+          @click="captureSceneScreenshot"
+        >
+          <el-icon :size="15"><Camera /></el-icon>
+        </button>
+        <button
+          type="button"
+          class="vp-btn vp-rec-btn"
+          :class="{ 'recording-active': isSceneRecording }"
+          :title="isSceneRecording ? '结束录像并下载' : '开始录像'"
+          aria-label="录像"
+          @click="toggleSceneRecording"
+        >
+          <span v-if="!isSceneRecording" class="rec-dot" aria-hidden="true"></span>
+          <el-icon v-else :size="14"><VideoPause /></el-icon>
+        </button>
+        <span class="vp-sep vp-frame-sep" aria-hidden="true"></span>
+        <span class="vp-frame-chip" :title="`Fixed Frame: ${settingsSnapshot.fixedFrame || 'map'}`">
+          {{ settingsSnapshot.fixedFrame || 'map' }}<template v-if="settingsSnapshot.followFrame"> → {{ settingsSnapshot.followFrame }}</template>
+        </span>
+      </div>
+
+      <!-- Floating Bottom Chart Dock -->
+      <div
+        v-show="showChartDock"
+        id="chart-dock-content"
+        class="chart-dock-shell glass-surface"
+        :style="getChartDockStyle()"
+      >
+        <button
+          type="button"
+          class="chart-dock-resize-handle"
+          :class="{ 'chart-dock-collapsed': !showChartDock }"
+          :title="showChartDock ? '点击收起数据图表，拖动调整高度' : '展开数据图表'"
+          :aria-label="showChartDock ? '收起数据图表' : '展开数据图表'"
+          :aria-expanded="showChartDock"
+          aria-controls="chart-dock-content"
+          @pointerdown="startChartDockResize"
+          @pointermove="handleChartDockMove"
+          @pointerup="stopChartDockResize"
+          @pointercancel="cancelChartDockResize"
+          @lostpointercapture="cancelChartDockResize"
+          @click="onChartDockClick"
+        >
+          <span class="splitter-grip" aria-hidden="true">
+            <svg class="splitter-chevron" viewBox="0 0 16 16" focusable="false">
+              <path :d="showChartDock ? 'M4 6 L8 10 L12 6' : 'M4 10 L8 6 L12 10'" />
+            </svg>
+          </span>
+        </button>
+        <WorkbenchPanel
+          id="chart"
+          title="实时曲线"
+          panel-class="chart-dock-panel"
+        >
+          <ChartPanel :compact="true" :active="showChartDock" />
+        </WorkbenchPanel>
+      </div>
+
+      <!-- Inspector Resize / Collapse Handle -->
       <button
         type="button"
         class="resize-handle"
@@ -226,50 +371,49 @@
         </span>
       </button>
 
-      <aside v-show="!sidebarCollapsed" id="workbench-sidebar" class="side-section">
+      <!-- Floating Right Glass Inspector (bottom sheet on mobile) -->
+      <aside v-show="!sidebarCollapsed" id="workbench-sidebar" class="side-section glass-surface">
         <nav class="panel-navigation" aria-label="功能面板">
-          <button v-for="tab in panelTabs" :key="tab.id" type="button" :aria-pressed="activePanel === tab.id" @click="selectPanel(tab.id)">{{ tab.label }}</button>
+          <button
+            v-for="tab in panelTabs"
+            :key="tab.id"
+            type="button"
+            :aria-pressed="activePanel === tab.id"
+            @click="selectPanel(tab.id)"
+          >{{ tab.label }}</button>
         </nav>
         <div class="side-panels-container" :class="`active-panel-${activePanel}`">
           <div class="pose-goal-row">
-          <div class="pose-goal-cell">
-          <WorkbenchPanel
-            id="gps"
-            title="位姿信息"
-            panel-class="gps-mini-panel"
-            :style="getSidePanelStyle('gps')"
-          >
-            <PosePanel
-              :current-odom-topic="settingsSnapshot.position.odomTopic"
-            />
-          </WorkbenchPanel>
-          </div>
-          <div class="pose-goal-cell">
-          <WorkbenchPanel
-            id="goal"
-            title="期望目标"
-            panel-class="goal-mini-panel"
-            :style="getSidePanelStyle('goal')"
-          >
-            <ExpectedGoalPanel
-              :read-only="readOnlyBackend"
-              :publishing="connectionStore.publishingTopics.includes(settingsSnapshot.goal.topic)"
-              :goal="settingsSnapshot.goal"
-              :fixed-frame="settingsSnapshot.fixedFrame"
-              @goal-update="onGoalUpdate"
-              @goal-preview="onGoalPreview"
-              @goal-publish="onGoalPublish"
-            />
-          </WorkbenchPanel>
-          </div>
-          </div>
-          <div
-            class="side-panel-resize-handle"
-            title="调整位姿信息与期望目标高度"
-            @mousedown="startSidePanelResize($event, 'poseGoal')"
-            @touchstart="startSidePanelResize($event, 'poseGoal')"
-          >
-            <span></span>
+            <div class="pose-goal-cell">
+              <WorkbenchPanel
+                id="gps"
+                title="位姿信息"
+                panel-class="gps-mini-panel"
+                :style="getSidePanelStyle('gps')"
+              >
+                <PosePanel
+                  :current-odom-topic="settingsSnapshot.position.odomTopic"
+                />
+              </WorkbenchPanel>
+            </div>
+            <div class="pose-goal-cell">
+              <WorkbenchPanel
+                id="goal"
+                title="期望目标"
+                panel-class="goal-mini-panel"
+                :style="getSidePanelStyle('goal')"
+              >
+                <ExpectedGoalPanel
+                  :read-only="readOnlyBackend"
+                  :publishing="connectionStore.publishingTopics.includes(settingsSnapshot.goal.topic)"
+                  :goal="settingsSnapshot.goal"
+                  :fixed-frame="settingsSnapshot.fixedFrame"
+                  @goal-update="onGoalUpdate"
+                  @goal-preview="onGoalPreview"
+                  @goal-publish="onGoalPublish"
+                />
+              </WorkbenchPanel>
+            </div>
           </div>
 
           <WorkbenchPanel
@@ -290,13 +434,6 @@
               @position-settings-change="onPositionSettingsChange"
             />
           </WorkbenchPanel>
-          <div
-            class="side-panel-resize-handle"
-            @mousedown="startSidePanelResize($event, 'topics')"
-            @touchstart="startSidePanelResize($event, 'topics')"
-          >
-            <span></span>
-          </div>
 
           <WorkbenchPanel
             id="settings"
@@ -326,12 +463,12 @@
 </template>
 
 <script>
-import { ref, computed, nextTick, defineAsyncComponent } from 'vue'
+import { ref, computed, nextTick, defineAsyncComponent, watchEffect, onBeforeUnmount } from 'vue'
 import {
-  MoreFilled, ArrowDown, Refresh, RefreshLeft, View, VideoCamera, VideoPause, Camera, Flag, Location, DataAnalysis, Grid, Connection, Monitor
+  Aim, ArrowDown, ArrowLeft, ArrowRight, Camera, Connection, DataAnalysis, Flag, Grid,
+  Location, Menu, Monitor, Moon, Refresh, RefreshLeft, Setting, Sunny, VideoCamera, VideoPause, View
 } from '@element-plus/icons-vue'
 
-// 引入面板组件
 import Scene3D from '../scene/Scene3D.vue'
 import RtspVideoOverlay from '../scene/RtspVideoOverlay.vue'
 import PosePanel from '../panels/PosePanel.vue'
@@ -341,6 +478,7 @@ import ChartPanel from '../panels/ChartPanel.vue'
 const AsyncSettingsPanel = defineAsyncComponent(() => import('../panels/SettingsPanel.vue'))
 import ExpectedGoalPanel from '../panels/ExpectedGoalPanel.vue'
 import { getThemeColor } from '../../utils/theme'
+import { applyAccent, getSavedAccent } from '../../utils/accentTheme.js'
 import { useRtspSession } from '../../composables/useRtspSession.js'
 import { useDisplaySync } from '../../composables/useDisplaySync.js'
 import { systemMessage } from '../../composables/useSystemMessage'
@@ -351,20 +489,26 @@ import { DEFAULT_SIDE_PANEL_HEIGHTS, useWorkbenchLayout } from '../../composable
 export default {
   name: 'MainLayout',
   components: {
-    MoreFilled,
+    Aim,
     ArrowDown,
+    ArrowLeft,
+    ArrowRight,
+    Camera,
+    Connection,
+    DataAnalysis,
+    Flag,
+    Grid,
+    Location,
+    Menu,
+    Monitor,
+    Moon,
     Refresh,
     RefreshLeft,
-    View,
+    Setting,
+    Sunny,
     VideoCamera,
     VideoPause,
-    Camera,
-    Flag,
-    Location,
-    DataAnalysis,
-    Grid,
-    Connection,
-    Monitor,
+    View,
     Scene3D,
     RtspVideoOverlay,
     PosePanel,
@@ -379,12 +523,23 @@ export default {
     const readOnlyBackend = computed(() => connectionStore.capabilities?.read_only !== false)
     const scene3dRef = ref(null)
     const activeSceneTool = ref('move')
-    const showMoreTools = ref(false)
     const activePanel = ref('topics')
-    const panelTabs = [{ id: 'topics', label: '显示' }, { id: 'poseGoal', label: '位姿 / 目标' }, { id: 'settings', label: '设置' }]
+    const panelTabs = [
+      { id: 'topics', label: 'Displays' },
+      { id: 'poseGoal', label: '位姿 / 目标' },
+      { id: 'settings', label: '设置' }
+    ]
     const selectPanel = (id) => {
       activePanel.value = id
       if (id === 'settings') layout.settingsCollapsed.value = false
+    }
+    const openRailPanel = (id) => {
+      if (!layout.sidebarCollapsed.value && activePanel.value === id) {
+        layout.toggleSidebar()
+        return
+      }
+      if (layout.sidebarCollapsed.value) layout.toggleSidebar()
+      selectPanel(id)
     }
     const isSceneRecording = ref(false)
     let configuredCameraState = null
@@ -440,12 +595,59 @@ export default {
     const video = useRtspSession(settingsSnapshot)
     const displays = useDisplaySync(settingsSnapshot, scene3dRef)
 
+    const isLightTheme = computed(() => settingsSnapshot.value.appearance?.theme === 'light')
+    const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1440)
+    const onResizeWindow = () => { windowWidth.value = window.innerWidth }
+    if (typeof window !== 'undefined') window.addEventListener('resize', onResizeWindow)
+
+    const sidebarPx = computed(() => {
+      const vw = windowWidth.value
+      if (vw <= 1100) {
+        return Math.round(Math.min(layout.tabletSidebarWidth.value || 320, vw * 0.42))
+      }
+      const ratio = Math.max(22, Math.min(44, 100 - layout.sceneWidth.value))
+      return Math.round(Math.max(308, Math.min(440, vw * (ratio / 100))))
+    })
+
+    const chartDockHeight = computed(() => (
+      Math.max(210, Math.min(460, layout.sidePanelHeights.value.chart || 260))
+    ))
+
+    const layoutVars = computed(() => ({
+      '--sidebar-px': `${sidebarPx.value}px`,
+      '--tablet-sidebar-width': `${layout.tabletSidebarWidth.value}px`,
+      '--drawer-height': layout.drawerHeight.value === null ? 'min(44dvh, 380px)' : `${layout.drawerHeight.value}px`,
+      '--chart-dock-h': `${chartDockHeight.value}px`
+    }))
+
+    // Keep global floating HUD & Scene3D tool-hint synchronized with inspector/chart offsets.
+    watchEffect(() => {
+      if (typeof document === 'undefined') return
+      const root = document.documentElement
+      const collapsed = layout.sidebarCollapsed.value
+      const hudRight = collapsed ? '12px' : `${sidebarPx.value + 24}px`
+      const vpBottom = layout.showChartDock.value ? `${chartDockHeight.value + 24}px` : '12px'
+      root.style.setProperty('--hud-left', '76px')
+      root.style.setProperty('--hud-right', hudRight)
+      root.style.setProperty('--viewport-bottom', vpBottom)
+    })
+
+    onBeforeUnmount(() => {
+      if (typeof window !== 'undefined') window.removeEventListener('resize', onResizeWindow)
+      if (typeof document === 'undefined') return
+      const root = document.documentElement
+      root.style.removeProperty('--hud-left')
+      root.style.removeProperty('--hud-right')
+      root.style.removeProperty('--viewport-bottom')
+    })
+
     const normalizeTheme = (theme) => theme === 'light' ? 'light' : 'dark'
 
     const applyTheme = (theme) => {
       const nextTheme = normalizeTheme(theme)
       settingsSnapshot.value.appearance.theme = nextTheme
       document.documentElement.dataset.theme = nextTheme
+      applyAccent(getSavedAccent(), nextTheme)
       nextTick(() => {
         scene3dRef.value?.updateSettings?.({
           type: 'scene',
@@ -454,8 +656,10 @@ export default {
       })
     }
 
-    // 3D场景控制方法
-    
+    const toggleThemeQuick = () => {
+      applyTheme(isLightTheme.value ? 'dark' : 'light')
+    }
+
     const rememberConfiguredView = (sceneConfig = {}) => {
       configuredCameraState = cloneCameraState(sceneConfig.camera)
       configuredViewPreset = ['top', 'side', 'iso'].includes(sceneConfig.viewPreset)
@@ -517,7 +721,7 @@ export default {
         scene3dRef.value.setGridVisible(sceneShowGrid.value)
       }
     }
-    
+
     const toggleAxes = () => {
       sceneShowAxes.value = !sceneShowAxes.value
       settingsSnapshot.value.scene.showAxes = sceneShowAxes.value
@@ -554,7 +758,7 @@ export default {
         scene3dRef.value.setViewPreset(preset)
       }
     }
-    
+
     const setExpectedTargetTool = (tool) => {
       if (tool === '3d_goal') {
         systemMessage.info('3D期望功能稍后开放')
@@ -568,7 +772,7 @@ export default {
         systemMessage.warning('3D场景未就绪')
       }
     }
-    
+
     const onPositionSettingsChange = (settings) => {
       onSettingsUpdate({
         type: 'position',
@@ -670,10 +874,13 @@ export default {
       connectionStore,
       readOnlyBackend,
       scene3dRef,
-      showMoreTools,
       activePanel,
       panelTabs,
       selectPanel,
+      openRailPanel,
+      isLightTheme,
+      toggleThemeQuick,
+      layoutVars,
       ...layout,
       ...video,
       ...displays,
@@ -707,127 +914,338 @@ export default {
 
 <style scoped>
 .main-layout {
+  width: 100%;
   height: 100%;
   min-height: 0;
-  background: var(--bg-app);
+  position: relative;
+  overflow: hidden;
+  background: var(--scene-background);
 }
 
 .main-content {
+  width: 100%;
   height: 100%;
-  min-height: 0;
-  display: grid;
-  gap: 0;
-  padding: 8px;
   min-width: 0;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
 }
 
+/* Shared frosted-glass island token */
+.glass-surface {
+  background: var(--surface-glass-strong);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+}
+
+/* Full-bleed 3D stage */
 .scene-section {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
 }
 
 .scene-panel {
-  flex: 1 1 0;
-  min-height: 0;
+  width: 100%;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+  background: var(--scene-background);
+}
+
+.scene-content {
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+
+/* Floating Left Icon Rail */
+.left-rail {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  bottom: 12px;
+  width: 52px;
+  z-index: 50;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 0;
+  gap: 4px;
+}
+
+.rail-btn {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.rail-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.rail-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent-strong-30);
+}
+
+.rail-brand {
+  margin-bottom: 4px;
+  border-radius: 10px;
+}
+
+.rail-brand img {
+  display: block;
+  border-radius: 6px;
+}
+
+.rail-sep {
+  width: 24px;
+  height: 1px;
+  background: var(--border);
+  margin: 4px 0;
+}
+
+.rail-spacer {
+  flex: 1;
+}
+
+.rail-live-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warning);
+  box-shadow: 0 0 0 2px var(--bg-panel);
+}
+
+.rail-live-dot.connected {
+  background: var(--success);
+}
+
+/* Floating Vertical Interaction Tool Palette */
+.tool-palette {
+  position: absolute;
+  left: 76px;
+  top: 64px;
+  z-index: 40;
+  border-radius: 12px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.float-tool-btn {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.float-tool-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.float-tool-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent-strong-30);
+  box-shadow: inset 0 0 0 1px var(--accent-strong-20);
+}
+
+.float-tool-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.float-tool-kbd {
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+  font-size: 8.5px;
+  font-family: var(--font-mono);
+  line-height: 1;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.float-tool-btn.active .float-tool-kbd {
+  color: var(--accent);
+}
+
+/* Floating Bottom-Left Viewport Controls */
+.viewport-controls {
+  position: absolute;
+  left: 76px;
+  bottom: var(--viewport-bottom, 12px);
+  z-index: 40;
+  border-radius: 12px;
+  padding: 4px 6px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  transition: bottom 0.18s ease;
+}
+
+.vp-btn {
+  height: 30px;
+  min-width: 30px;
+  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.vp-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.vp-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent-strong-30);
+}
+
+.vp-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border);
+  margin: 0 4px;
+}
+
+.rec-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 0 2px var(--danger-soft);
+}
+
+.vp-rec-btn.recording-active {
+  color: #fff;
+  background: var(--danger);
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft);
+}
+
+.vp-frame-chip {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--neutral-05);
+  border: 1px solid var(--border-muted);
+  white-space: nowrap;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dropdown-caret {
+  margin-left: 1px;
+}
+
+/* Floating Bottom Chart Dock */
+.chart-dock-shell {
+  position: absolute;
+  left: 76px;
+  right: var(--hud-right, 376px);
+  bottom: 12px;
+  height: var(--chart-dock-h, 260px);
+  z-index: 45;
+  border-radius: 16px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  position: relative;
-  background: var(--scene-background);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
-}
-
-.chart-dock-panel {
-  flex: 0 0 auto;
-  min-width: 0;
 }
 
 .chart-dock-resize-handle {
-  flex: 0 0 18px;
+  flex: 0 0 14px;
+  width: 100%;
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--text-primary);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: row-resize;
   user-select: none;
   touch-action: none;
-}
-
-/* Both dividers share the same grip; only the orientation changes. */
-.splitter-grip {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--grip-width, 8px);
-  height: var(--grip-height, 44px);
-  line-height: 1;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--neutral-10);
-  color: var(--text-muted);
-  transition: background-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
-}
-
-.chart-dock-resize-handle {
   --grip-width: 44px;
-  --grip-height: 8px;
+  --grip-height: 6px;
 }
 
-.resize-handle:is(:hover, :active, :focus-visible) .splitter-grip,
-.chart-dock-resize-handle:is(:hover, :active, :focus-visible) .splitter-grip {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.chart-dock-resize-handle.chart-dock-collapsed {
-  cursor: pointer;
-}
-
-.chart-dock-resize-handle:focus-visible {
-  outline: 2px solid var(--handle-hover);
-  outline-offset: -2px;
-}
-
-.scene-header {
-  min-height: 40px;
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-    gap: 8px;
-    padding: 0 8px 0 10px;
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.scene-controls {
-  display: flex;
-  align-items: center;
-    gap: 6px;
-  padding: 3px 0;
-}
-
-.scene-content {
-  flex: 1;
+.chart-dock-shell :deep(.chart-dock-panel) {
+  flex: 1 1 0;
   min-height: 0;
-  position: relative;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
+.chart-dock-shell :deep(.workbench-panel-header) {
+  height: 28px;
+  flex: 0 0 28px;
+  background: transparent;
+  border-bottom-color: var(--border-muted);
+  padding: 0 12px;
+}
+
+.chart-dock-shell :deep(.workbench-panel-content) {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Floating Inspector Resize Handle */
 .resize-handle {
-  width: 16px;
-  min-width: 16px;
+  position: absolute;
+  top: 50%;
+  right: calc(var(--sidebar-px, 352px) + 12px);
+  transform: translateY(-50%);
+  width: 14px;
+  height: 64px;
+  z-index: 55;
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--text-primary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -836,11 +1254,27 @@ export default {
   touch-action: none;
 }
 
+.sidebar-collapsed .resize-handle {
+  right: 2px;
+  cursor: pointer;
+}
+
+.splitter-grip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--grip-width, 8px);
+  height: var(--grip-height, 44px);
+  border-radius: 999px;
+  background: var(--neutral-15);
+  color: var(--text-muted);
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
 .splitter-chevron {
   display: block;
-  width: 10px;
-  height: 10px;
-  flex: 0 0 10px;
+  width: 9px;
+  height: 9px;
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
@@ -848,374 +1282,27 @@ export default {
   stroke-linejoin: round;
 }
 
-.resize-handle:focus-visible {
-  outline: 2px solid var(--handle-hover);
-  outline-offset: -2px;
+.resize-handle:is(:hover, :active, :focus-visible) .splitter-grip,
+.chart-dock-resize-handle:is(:hover, :active, :focus-visible) .splitter-grip {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
-.sidebar-collapsed .resize-handle {
-  cursor: pointer;
-}
-
+/* Floating Right Glass Inspector */
 .side-section {
-  height: 100%;
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  width: var(--sidebar-px, 352px);
+  z-index: 50;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   overflow: hidden;
   container-type: inline-size;
   container-name: sidebar;
-}
-
-.pose-goal-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-  gap: 8px;
-  flex: 0 0 auto;
-  min-width: 0;
-}
-
-.pose-goal-cell {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-@container sidebar (max-width: 519px) {
-  .pose-goal-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-  }
-}
-
-.side-panels-container {
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  overflow-y: auto;
-  padding-right: 2px;
-}
-
-.gps-mini-panel,
-.topic-config-mini-panel,
-.goal-mini-panel,
-.settings-mini-panel,
-.chart-mini-panel {
-  flex: 0 0 auto;
-  min-width: 0;
-}
-
-.side-panel-resize-handle {
-    flex: 0 0 8px;
-  align-items: center;
-  justify-content: center;
-  cursor: row-resize;
-  user-select: none;
-  touch-action: none;
-}
-
-.side-panel-resize-handle span {
-  width: 56px;
-  height: 4px;
-  border-radius: 999px;
-  background: var(--handle);
-  transition: width 0.16s ease, background-color 0.16s ease;
-}
-
-.side-panel-resize-handle:hover span,
-.side-panel-resize-handle:active span {
-  width: 88px;
-  background: var(--handle-hover);
-}
-
-.side-panels-container::-webkit-scrollbar,
-:deep(.workbench-panel-content::-webkit-scrollbar) {
-  width: 8px;
-  height: 8px;
-}
-
-.side-panels-container::-webkit-scrollbar-track,
-:deep(.workbench-panel-content::-webkit-scrollbar-track) {
-  background: var(--bg-elevated);
-}
-
-.side-panels-container::-webkit-scrollbar-thumb,
-:deep(.workbench-panel-content::-webkit-scrollbar-thumb) {
-  background: var(--scrollbar-thumb);
-  border-radius: 999px;
-}
-
-:deep(.el-button) {
-  border-color: var(--border-strong);
-}
-
-/* ---- toolbar ---- */
-
-.tool-group {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex: 0 0 auto;
-}
-
-.view-tool-group {
-  gap: 0;
-}
-
-.view-tool-group :deep(.joined-tool-middle),
-.view-tool-group :deep(.joined-tool-last) {
-  margin-left: -1px;
-  border-radius: 0;
-}
-
-.view-tool-group :deep(.joined-tool-first) {
-  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
-}
-
-.view-tool-group :deep(.joined-tool-last) {
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-}
-
-.view-tool-group :deep(.el-button:hover),
-.view-tool-group :deep(.el-button:focus-visible),
-.view-tool-group :deep(.el-button:active) {
-  position: relative;
-  z-index: 1;
-}
-
-.tool-separator {
-  flex: 0 0 auto;
-  width: 1px;
-  height: 20px;
-  background: var(--border);
-  margin: 0 4px;
-  border-radius: 1px;
-}
-
-.tool-btn kbd {
-  font-size: 9px;
-  font-family: inherit;
-  padding: 0 3px;
-  margin-left: 2px;
-  border-radius: 3px;
-  background: var(--bg-subtle);
-  border: 1px solid var(--border-muted);
-  line-height: 1.5;
-  opacity: 0.7;
-}
-
-.dropdown-caret {
-  margin-left: 1px !important;
-  font-size: 10px;
-  transition: transform 0.16s ease;
-}
-
-.dropdown-caret.open {
-  transform: rotate(180deg);
-}
-
-:global(.rtsp-connection-popper.el-popover) {
-  padding: 14px;
-  background: var(--bg-panel) !important;
-  border-color: var(--border-strong) !important;
-  box-shadow: var(--shadow-lg) !important;
-}
-
-.rtsp-connection-panel {
-  display: grid;
-  gap: 9px;
-}
-
-.rtsp-connection-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--border-muted);
-}
-
-.rtsp-connection-header > div {
-  min-width: 0;
-  display: grid;
-  gap: 3px;
-}
-
-.rtsp-connection-header strong {
-  color: var(--text-primary);
-  font-size: 13px;
-}
-
-.rtsp-connection-header small,
-.rtsp-config-note,
-.rtsp-connection-panel label {
-  color: var(--text-muted);
-  font-size: 10px;
-}
-
-.rtsp-status-dot {
-  width: 8px;
-  height: 8px;
-  flex: 0 0 auto;
-  margin-top: 4px;
-  border-radius: 50%;
-  background: var(--text-muted);
-}
-
-.rtsp-status-dot.connected {
-  background: var(--success);
-  box-shadow: 0 0 0 3px var(--success-soft);
-}
-
-.rtsp-status-dot.connecting {
-  background: var(--warning);
-  box-shadow: 0 0 0 3px var(--warning-soft);
-}
-
-.rtsp-config-note {
-  line-height: 1.45;
-}
-
-.rtsp-connection-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-  margin-top: 2px;
-}
-
-:deep(.recording-active),
-:deep(.recording-active:hover),
-:deep(.recording-active:focus) {
-  color: #fff !important;
-  background: var(--danger) !important;
-  border-color: var(--danger) !important;
-  box-shadow: 0 0 0 2px var(--danger-soft);
-}
-
-
-/* Floating glass toolbar over full-bleed 3D viewport */
-.extra-scene-tools {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.scene-section {
-  min-width: 0;
-}
-
-.scene-header {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  right: 10px;
-  z-index: 30;
-  min-height: 0;
-  padding: 0;
-  margin: 0;
-  gap: 8px;
-  border-bottom: 0;
-  pointer-events: none;
-  justify-content: flex-start;
-  align-items: flex-start;
-}
-
-.scene-header h3 {
-  display: none;
-}
-
-.scene-controls {
-  flex: 0 1 auto;
-  max-width: 100%;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-width: 0;
-  padding: 4px 6px;
-  pointer-events: auto;
-  background: var(--surface-glass);
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
-  border: 1px solid var(--border-strong);
-  border-radius: 12px;
-  box-shadow: var(--shadow-md);
-}
-
-.scene-controls :deep(.el-button) {
-  height: 30px;
-  min-height: 30px;
-  min-width: 30px;
-  padding: 0 8px;
-  margin-left: 0;
-  border-color: transparent;
-  background: transparent;
-  color: var(--text-secondary);
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.scene-controls :deep(.el-button:hover) {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-.scene-controls :deep(.el-button--primary),
-.scene-controls :deep(.el-button.is-open) {
-  background: var(--accent-soft);
-  color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent-strong-30);
-}
-
-.scene-controls > .tool-group:first-child {
-  padding: 2px;
-  gap: 2px;
-  border-radius: 9px;
-  background: var(--neutral-05);
-  border: 1px solid var(--border-muted);
-}
-
-.scene-controls > .tool-separator {
-  height: 16px;
-  margin: 0 1px;
-  background: var(--border);
-}
-
-.more-tools-control {
-  display: inline-flex;
-}
-
-.more-tools-btn {
-  margin-left: 2px !important;
-}
-
-.tool-label {
-  display: inline;
-  margin-left: 4px;
-}
-
-.extra-scene-tools {
-  display: none;
-  flex: 1 0 100%;
-  flex-wrap: wrap;
-  padding-top: 5px;
-  border-top: 1px solid var(--border-muted);
-}
-
-.tools-expanded .extra-scene-tools {
-  display: flex;
-}
-
-.extra-scene-tools > .tool-separator:first-child {
-  display: none;
-}
-
-.side-section {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
 }
 
 .panel-navigation {
@@ -1223,17 +1310,16 @@ export default {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   flex: 0 0 auto;
   gap: 3px;
-  margin: 8px 10px 6px;
+  margin: 10px 10px 6px;
   padding: 3px;
-  background: var(--bg-elevated);
+  background: var(--neutral-05);
   border: 1px solid var(--border-muted);
   border-radius: 10px;
 }
 
 .panel-navigation button {
-  position: relative;
   min-height: 30px;
-  padding: 0 8px;
+  padding: 0 6px;
   border: 1px solid transparent;
   border-radius: 7px;
   color: var(--text-muted);
@@ -1266,13 +1352,11 @@ export default {
 
 .side-panels-container {
   flex: 1;
-  height: auto;
-  padding: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
   overscroll-behavior: contain;
-}
-
-.side-panel-resize-handle {
-  display: none;
 }
 
 .side-panels-container:not(.active-panel-poseGoal) > .pose-goal-row,
@@ -1299,21 +1383,17 @@ export default {
 }
 
 .pose-goal-row {
+  display: grid;
   grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  flex: 0 0 auto;
+  min-width: 0;
 }
 
-.chart-dock-resize-handle {
-  flex-basis: 16px;
-}
-
-.chart-dock-resize-handle.chart-dock-collapsed {
-  display: none;
-}
-
-.chart-dock-panel :deep(.workbench-panel) {
-  max-height: 35dvh;
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
+.pose-goal-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
 @container sidebar (min-width: 620px) {
@@ -1323,85 +1403,195 @@ export default {
   }
 }
 
-@media (max-width: 1100px), (pointer: coarse) {
-  .main-content {
-    grid-template-columns: minmax(0, 1fr) 20px minmax(280px, var(--tablet-sidebar-width)) !important;
-    overflow: hidden;
-    position: relative;
+/* RTSP Popover */
+:global(.rtsp-connection-popper.el-popover) {
+  padding: 14px;
+  background: var(--bg-panel) !important;
+  border-color: var(--border-strong) !important;
+  box-shadow: var(--shadow-lg) !important;
+  border-radius: 14px !important;
+}
+
+.rtsp-connection-panel {
+  display: grid;
+  gap: 9px;
+}
+
+.rtsp-connection-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-muted);
+}
+
+.rtsp-connection-header > div {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.rtsp-connection-header strong {
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.rtsp-connection-header small,
+.rtsp-config-note,
+.rtsp-connection-panel label {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.rtsp-status-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.rtsp-status-dot.connected {
+  background: var(--success);
+  box-shadow: 0 0 0 3px var(--success-soft);
+}
+
+.rtsp-status-dot.connecting {
+  background: var(--warning);
+  box-shadow: 0 0 0 3px var(--warning-soft);
+}
+
+.rtsp-config-note {
+  line-height: 1.45;
+}
+
+.rtsp-connection-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+:deep(.el-button) {
+  border-color: var(--border-strong);
+}
+
+/* Tablet */
+@media (max-width: 1100px) {
+  .side-section {
+    width: min(var(--tablet-sidebar-width, 320px), 42vw);
   }
 
-  .main-content.sidebar-collapsed {
-    grid-template-columns: minmax(0, 1fr) 20px !important;
+  .vp-frame-chip,
+  .vp-frame-sep {
+    display: none;
+  }
+}
+
+/* Mobile / Portrait bottom-sheet workbench */
+@media (max-width: 900px), (pointer: coarse) and (orientation: portrait) {
+  .left-rail {
+    left: 8px;
+    right: 8px;
+    top: auto;
+    bottom: 8px;
+    width: auto;
+    height: 48px;
+    border-radius: 14px;
+    flex-direction: row;
+    padding: 0 8px;
+    justify-content: space-around;
+    gap: 2px;
   }
 
-  .resize-handle {
-    width: 20px;
-    min-width: 20px;
-  }
-
-  .tool-btn kbd {
+  .rail-brand,
+  .rail-sep,
+  .rail-spacer,
+  .rail-collapse {
     display: none;
   }
 
-}
-
-@media (max-width: 900px), (pointer: coarse) and (orientation: portrait) {
-  .main-content {
-    grid-template-columns: minmax(0, 1fr) !important;
-    grid-template-rows: minmax(0, 1fr) 22px minmax(0, var(--drawer-height));
+  .tool-palette {
+    left: 8px;
+    top: 102px;
+    flex-direction: row;
+    padding: 3px;
   }
 
-  .main-content.sidebar-collapsed {
-    grid-template-columns: minmax(0, 1fr) !important;
-    grid-template-rows: minmax(0, 1fr) 22px;
+  .float-tool-btn {
+    width: 32px;
+    height: 32px;
   }
 
-  .main-content > .resize-handle {
-    width: 100%;
-    height: 22px;
-    min-width: 0;
+  .float-tool-kbd {
+    display: none;
+  }
+
+  .viewport-controls {
+    left: auto;
+    right: 8px;
+    top: 102px;
+    bottom: auto;
+    padding: 3px 4px;
+    gap: 1px;
+  }
+
+  .vp-btn {
+    height: 32px;
+    min-width: 28px;
+    padding: 0 4px;
+  }
+
+  .vp-sep {
+    margin: 0 2px;
+  }
+
+  .vp-frame-chip,
+  .vp-frame-sep {
+    display: none;
+  }
+
+  .side-section {
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: 64px;
+    width: auto;
+    height: var(--drawer-height, min(44dvh, 380px));
+    border-radius: 16px;
+  }
+
+  .resize-handle {
+    top: auto;
+    left: 50%;
+    right: auto;
+    bottom: calc(64px + var(--drawer-height, min(44dvh, 380px)) - 4px);
+    transform: translateX(-50%);
+    width: 64px;
+    height: 16px;
     cursor: row-resize;
+    --grip-width: 44px;
+    --grip-height: 6px;
   }
 
-  .main-content.sidebar-collapsed > .resize-handle {
+  .sidebar-collapsed .resize-handle {
+    bottom: 62px;
+    right: auto;
     cursor: pointer;
-  }
-
-  .main-content > .resize-handle {
-    --grip-width: 48px;
-    --grip-height: 10px;
   }
 
   .resize-handle .splitter-chevron {
     transform: rotate(90deg);
   }
 
-  .side-section {
-    height: 100%;
-    min-height: 0;
-  }
-}
-
-@media (max-width: 600px) {
-  .scene-controls {
-    gap: 3px;
-    padding: 3px 4px;
-  }
-
-  .scene-controls :deep(.el-button) {
-    height: 28px;
-    min-height: 28px;
-    min-width: 28px;
-    padding: 0 5px;
-    font-size: 11.5px;
-  }
-
-  .scene-controls .tool-label {
-    margin-left: 3px;
-  }
-
-  .scene-controls > .tool-separator {
-    display: none;
+  .chart-dock-shell {
+    left: 8px;
+    right: 8px;
+    bottom: 64px;
+    height: min(46dvh, 320px);
+    z-index: 52;
   }
 }
 </style>

@@ -36,6 +36,7 @@ import FlightTelemetry from './components/common/FlightTelemetry.vue'
 import { useConfigStatusStore } from './composables/useConfigStatusStore'
 import { useConnectionStore } from './composables/useConnectionStore'
 import { productName } from './config/brand.js'
+import { applyAccent, getSavedAccent } from './utils/accentTheme.js'
 
 export default {
   name: 'App',
@@ -46,6 +47,7 @@ export default {
   },
   setup() {
     document.title = `${productName} · ROS 可视化工作台`
+    applyAccent(getSavedAccent())
     const connectionStore = useConnectionStore()
     const configStatusStore = useConfigStatusStore()
 
@@ -315,54 +317,65 @@ body {
 }
 
 .app-shell {
+  width: 100vw;
   height: 100vh;
   height: 100dvh;
   background: var(--bg-app);
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   position: relative;
-  display: flex;
-  flex-direction: column;
+  overflow: hidden;
 }
 
 .app-header {
-  height: var(--header-h);
-  flex: 0 0 var(--header-h);
-  background: var(--surface-glass-strong);
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
-  border-bottom: 1px solid var(--border);
+  position: fixed;
+  top: 12px;
+  left: var(--hud-left, 76px);
+  right: var(--hud-right, 376px);
+  z-index: 60;
+  min-height: 40px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 0 14px;
-  position: relative;
-  z-index: 100;
+  gap: 10px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  pointer-events: none;
 }
 
 .header-left {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  flex: 0 0 auto;
   min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  background: var(--surface-glass);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: var(--shadow-md);
+  pointer-events: auto;
 }
 
 .app-logo {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   flex: 0 0 auto;
 }
 
 .logo-icon {
   display: block;
-  border-radius: 7px;
+  border-radius: 6px;
   box-shadow: 0 4px 12px -4px var(--accent-strong-50);
 }
 
 .app-title {
   margin: 0;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 650;
   letter-spacing: -0.02em;
   color: var(--text-primary);
@@ -372,11 +385,10 @@ body {
 .workspace-pill {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
-  max-width: 240px;
-  padding: 4px 10px 4px 4px;
-  border-radius: 999px;
+  max-width: 220px;
+  padding: 0 2px;
   color: var(--text-secondary);
   font-size: 12px;
 }
@@ -406,18 +418,39 @@ body {
 .header-right {
   display: flex;
   align-items: center;
+  gap: 8px;
+  flex: 0 1 auto;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.header-right > * {
+  pointer-events: auto;
+  height: 40px;
+  background: var(--surface-glass);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: var(--shadow-md);
+}
+
+.header-right .flight-telemetry {
+  padding: 0 2px;
+  overflow: hidden;
+}
+
+.header-right .connection-status {
+  padding: 0 4px;
   flex: 0 0 auto;
-  min-height: 34px;
-  padding: 2px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--bg-panel);
-  box-shadow: var(--shadow-sm);
 }
 
 .app-content {
-  flex: 1 1 0;
-  min-height: 0;
+  width: 100%;
+  height: 100%;
   position: relative;
   z-index: 2;
   overflow: hidden;
@@ -647,24 +680,45 @@ button,
   box-sizing: border-box;
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1180px) {
   .workspace-pill {
-    max-width: 150px;
+    max-width: 100px;
+  }
+
+  .header-right .flight-telemetry .telemetry-item {
+    padding: 0 7px;
+    gap: 4px;
+    font-size: 11px;
   }
 }
 
-@media (max-width: 740px) {
-  .app-shell {
-    --header-h: 88px;
+@media (max-width: 1040px) {
+  .header-right .flight-telemetry {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .header-right .flight-telemetry {
+    display: grid;
   }
 
   .app-header {
+    top: 8px;
+    left: 8px !important;
+    right: 8px !important;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: 44px minmax(0, 1fr);
-    gap: 0 8px;
-    padding: 0 10px 6px;
+    grid-template-rows: 38px auto;
+    gap: 6px 8px;
     align-items: center;
+  }
+
+  .header-left {
+    height: 38px;
+    padding: 0 10px;
+    justify-self: start;
+    max-width: 100%;
   }
 
   .header-right {
@@ -674,15 +728,23 @@ button,
   .header-right .flight-telemetry {
     grid-row: 2;
     grid-column: 1 / -1;
+    height: auto;
+    padding: 5px 6px;
     border-radius: 10px;
-    background: var(--bg-panel);
-    border: 1px solid var(--border);
-    padding: 4px 6px;
+    background: var(--surface-glass);
+    backdrop-filter: blur(18px) saturate(150%);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow-md);
+    pointer-events: auto;
   }
 
   .header-right .connection-status {
     grid-row: 1;
     grid-column: 2;
+    height: 38px;
+    justify-self: end;
+    pointer-events: auto;
   }
 }
 
@@ -693,10 +755,6 @@ button,
 }
 
 @media (max-width: 460px) {
-  .app-header {
-    padding-inline: 8px;
-  }
-
   .app-logo {
     gap: 6px;
   }
@@ -707,7 +765,7 @@ button,
   }
 
   .app-title {
-    font-size: 14px;
+    font-size: 13.5px;
   }
 }
 

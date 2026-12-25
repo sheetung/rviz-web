@@ -3,7 +3,7 @@ import { ref, computed, watch } from 'vue'
 export function useChartViewport(props, visibleDataSeries, timeWindow, isPaused, renderNow) {
   const chartContainer = ref(null)
   const chartReady = ref(false)
-  const currentMargin = { top: 30, right: 90, bottom: 40, left: 60 }
+  const currentMargin = { top: 18, right: 24, bottom: 26, left: 52 }
   const chartSize = ref({ width: 300, height: 200 })
   const pausedAt = ref(null)
   const zoomLevel = ref(1)
@@ -219,8 +219,8 @@ export function useChartViewport(props, visibleDataSeries, timeWindow, isPaused,
     const fallback = !rect.width || !rect.height
     const parent = fallback && node.parentElement?.getBoundingClientRect()
     chartSize.value = {
-      width: fallback ? Math.max(300, parent ? parent.width - 8 : 800) : Math.max(rect.width, 300),
-      height: fallback ? Math.max(160, parent ? parent.height - 8 : 320) : Math.max(rect.height, 160)
+      width: fallback ? Math.max(300, parent ? parent.width - 8 : 800) : Math.max(rect.width, 260),
+      height: fallback ? Math.max(120, parent ? parent.height - 8 : 220) : Math.max(rect.height, 110)
     }
   }
 

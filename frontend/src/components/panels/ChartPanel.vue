@@ -491,14 +491,14 @@ export default {
 
 .chart-container {
   flex: 1;
+  align-self: stretch;
   overflow: hidden;
   position: relative;
   background: var(--surface-chart);
   border: 1px solid var(--border-muted);
   border-radius: 10px;
   min-height: 0;
-  width: 100%;
-  height: 100%;
+  min-width: 0;
 }
 
 .chart-empty-state {
@@ -537,10 +537,10 @@ export default {
 
 .chart-interaction-hint {
   position: absolute;
-  right: 8px;
-  bottom: 6px;
+  right: 10px;
+  top: 6px;
   z-index: 4;
-  padding: 3px 9px;
+  padding: 2px 9px;
   border-radius: 999px;
   background: var(--surface-hint);
   border: 1px solid var(--border-muted);

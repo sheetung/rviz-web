@@ -219,11 +219,19 @@ defineExpose({ open })
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 4px 10px;
   border-bottom: 1px solid var(--border-muted);
   background: var(--bg-elevated);
   color: var(--text-secondary);
   font-size: 12px;
+}
+
+.topic-browser-toolbar :deep(.el-button) {
+  flex: 0 0 auto;
+  min-height: 26px;
+  height: 26px;
+  padding: 0 8px;
 }
 
 .topic-choice,
