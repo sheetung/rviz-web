@@ -99,30 +99,6 @@
           </el-checkbox>
         </div>
 
-        <div v-for="item in flightIndicators" :key="item.key" class="property-row global-property">
-          <span>{{ item.label }}话题</span>
-          <el-select
-            :model-value="flightTopics[item.key]"
-            @update:model-value="name => setFlightTopic(item, name, availableTopics)"
-            :filterable="allowSelectFiltering"
-            :aria-label="`${item.label}话题`"
-            clearable
-            placeholder="选择话题"
-            size="small"
-            @visible-change="onTopicSelectVisibleChange"
-          >
-            <el-option v-for="name in flightTopicOptions(item, availableTopics)" :key="name" :value="name" />
-          </el-select>
-        </div>
-
-        <div class="property-row global-property">
-          <span>语音播报</span>
-          <div class="display-setting-control">
-            <el-switch v-model="flightVoiceEnabled" :disabled="!flightVoiceSupported" aria-label="飞控语音播报" />
-            <span v-if="!flightVoiceSupported">浏览器不支持</span>
-          </div>
-        </div>
-
         <div class="property-row global-property">
           <span>轨迹</span>
           <el-checkbox
@@ -157,12 +133,53 @@
             />
           </div>
         </div>
+
+        <button
+          type="button"
+          class="subgroup-toggle"
+          :aria-expanded="telemetryExpanded"
+          @click="telemetryExpanded = !telemetryExpanded"
+        >
+          <span>{{ telemetryExpanded ? '▾' : '▸' }}</span>
+          <span>飞控遥测 · 语音</span>
+        </button>
+
+        <template v-if="telemetryExpanded">
+          <div v-for="item in flightIndicators" :key="item.key" class="property-row global-property">
+            <span>{{ item.label }}话题</span>
+            <el-select
+              :model-value="flightTopics[item.key]"
+              @update:model-value="name => setFlightTopic(item, name, availableTopics)"
+              :filterable="allowSelectFiltering"
+              :aria-label="`${item.label}话题`"
+              clearable
+              placeholder="选择话题"
+              size="small"
+              @visible-change="onTopicSelectVisibleChange"
+            >
+              <el-option v-for="name in flightTopicOptions(item, availableTopics)" :key="name" :value="name" />
+            </el-select>
+          </div>
+
+          <div class="property-row global-property">
+            <span>语音播报</span>
+            <div class="display-setting-control">
+              <el-switch v-model="flightVoiceEnabled" :disabled="!flightVoiceSupported" aria-label="飞控语音播报" />
+              <span v-if="!flightVoiceSupported">浏览器不支持</span>
+            </div>
+          </div>
+        </template>
         </template>
 
         <template v-for="display in filteredDisplayTopics" :key="display.id">
           <div
             class="tree-row display-row"
-            :class="{ selected: selectedDisplayId === display.id, disabled: !display.visible }"
+            :class="{
+              selected: selectedDisplayId === display.id,
+              disabled: !display.visible,
+              'has-error': !!display.error,
+              'is-ok': display.visible && !display.error && !display.notice
+            }"
             @click="toggleDisplayExpanded(display)"
           >
             <span class="tree-caret">{{ display.expanded ? '▾' : '▸' }}</span>
@@ -173,6 +190,16 @@
             ></span>
             <span class="display-kind">{{ displayTypeLabel(display.messageType) }}</span>
             <span class="tree-label">{{ displayLabel(display) }}</span>
+            <span
+              v-if="isPointCloudDisplay(display) && display.visible && display.pointCount"
+              class="display-pts-badge"
+              :title="`${display.pointCount.toLocaleString()} 点`"
+            >{{ formatPointCount(display.pointCount) }}</span>
+            <span
+              v-else-if="isPointCloudDisplay(display) && display.legend?.palette"
+              class="display-mini-swatch"
+              :style="{ background: paletteGradient(display.legend.palette) }"
+            ></span>
             <el-button
               class="visibility-button"
               size="small"
@@ -229,15 +256,20 @@
             @click.stop
           >
             <span>显示模式</span>
-            <el-select
-              v-model="display.config.accumulate"
-              aria-label="点云显示模式"
-              size="small"
-              @change="updateDisplayTopic(display)"
-            >
-              <el-option label="单帧覆盖" :value="false" />
-              <el-option label="增量累积" :value="true" />
-            </el-select>
+            <div class="seg-pills" role="radiogroup" aria-label="点云显示模式">
+              <button
+                type="button"
+                class="seg-pill"
+                :class="{ active: !display.config.accumulate }"
+                @click="display.config.accumulate = false; updateDisplayTopic(display)"
+              >单帧覆盖</button>
+              <button
+                type="button"
+                class="seg-pill"
+                :class="{ active: display.config.accumulate }"
+                @click="display.config.accumulate = true; updateDisplayTopic(display)"
+              >增量累积</button>
+            </div>
           </div>
 
           <div
@@ -258,18 +290,16 @@
           <template v-if="display.expanded && isPointCloudDisplay(display)">
             <div class="property-row display-property">
               <span>着色方式</span>
-              <el-select
-                v-model="display.config.colorMode"
-                aria-label="点云着色方式"
-                size="small"
-                @change="updateDisplayTopic(display)"
-              >
-                <el-option label="自动 · 原色优先" value="auto" />
-                <el-option label="高度" value="height" />
-                <el-option label="反射强度" value="intensity" />
-                <el-option v-if="display.config.accumulate" label="时间进度" value="time" />
-                <el-option label="固定颜色" value="flat" />
-              </el-select>
+              <div class="seg-pills seg-pills--wrap" role="radiogroup" aria-label="点云着色方式">
+                <button
+                  v-for="mode in colorModeOptions(display)"
+                  :key="mode.value"
+                  type="button"
+                  class="seg-pill"
+                  :class="{ active: display.config.colorMode === mode.value }"
+                  @click="display.config.colorMode = mode.value; updateDisplayTopic(display)"
+                >{{ mode.label }}</button>
+              </div>
             </div>
             <div v-if="display.config.colorMode === 'flat'" class="property-row display-property">
               <span>颜色</span>
@@ -323,14 +353,20 @@
             @click.stop
           >
             <span>Render Style</span>
-            <el-select
-              v-model="display.config.renderStyle"
-              size="small"
-              @change="updateDisplayTopic(display)"
-            >
-              <el-option label="Points" value="points" />
-              <el-option label="Boxes" value="boxes" />
-            </el-select>
+            <div class="seg-pills" role="radiogroup" aria-label="Render Style">
+              <button
+                type="button"
+                class="seg-pill"
+                :class="{ active: display.config.renderStyle !== 'boxes' }"
+                @click="display.config.renderStyle = 'points'; updateDisplayTopic(display)"
+              >Points</button>
+              <button
+                type="button"
+                class="seg-pill"
+                :class="{ active: display.config.renderStyle === 'boxes' }"
+                @click="display.config.renderStyle = 'boxes'; updateDisplayTopic(display)"
+              >Boxes</button>
+            </div>
           </div>
 
           <div
@@ -591,7 +627,8 @@ export default {
     'fixed-frame-change',
     'follow-frame-change',
     'odom-topic-change',
-    'position-settings-change'
+    'position-settings-change',
+    'active-legend-change'
   ],
   setup(props, { emit, expose }) {
     const connection = useConnectionStore()
@@ -602,6 +639,20 @@ export default {
     const fixedFrame = ref('map')
     const followFrame = ref('')
     const globalExpanded = ref(true)
+    const telemetryExpanded = ref(false)
+    const formatPointCount = (count) => {
+      if (!count) return ''
+      if (count >= 1000000) return `${(count / 1000000).toFixed(1)}M`
+      if (count >= 1000) return `${(count / 1000).toFixed(1)}k`
+      return String(count)
+    }
+    const colorModeOptions = (display) => [
+      { value: 'auto', label: '自动' },
+      { value: 'height', label: '高度' },
+      { value: 'intensity', label: '强度' },
+      ...(display.config.accumulate ? [{ value: 'time', label: '时间' }] : []),
+      { value: 'flat', label: '固定' }
+    ]
     const odomTopic = ref('')
     const showRobotModel = ref(false)
     const showTrajectory = ref(true)
@@ -722,7 +773,32 @@ export default {
       { deep: true, immediate: true }
     )
 
-    expose({ applyDisplays, getDisplays, setFixedFrame, setFixedFrameSilently, setFollowFrameSilently, setDisplayStatus })
+    expose({
+      applyDisplays,
+      getDisplays,
+      setFixedFrame,
+      setFixedFrameSilently,
+      setFollowFrameSilently,
+      setDisplayStatus,
+      addDisplayTopic: editor.addDisplayTopic,
+      openCreateDialog: () => createDialog.value?.open?.(),
+      getAvailableTopics: () => availableTopics.value
+    })
+
+    const activeCloudLegend = computed(() => {
+      const hit = displayTopics.value.find(d => d.visible && d.messageType?.includes('PointCloud2') && d.legend?.palette)
+      if (!hit) return null
+      return {
+        topic: hit.name,
+        label: hit.legend.label,
+        left: hit.legend.left,
+        right: hit.legend.right,
+        palette: hit.legend.palette,
+        gradient: paletteGradient(hit.legend.palette),
+        pointCount: hit.pointCount || 0
+      }
+    })
+    watch(activeCloudLegend, (legend) => emit('active-legend-change', legend), { immediate: true, deep: true })
 
     watch(() => connection.isConnected, connected => {
       if (connected) loadAvailableTopics()
@@ -746,6 +822,9 @@ export default {
       fixedFrame,
       followFrame,
       globalExpanded,
+      telemetryExpanded,
+      formatPointCount,
+      colorModeOptions,
       odomTopic,
       showRobotModel,
       showTrajectory,
@@ -806,16 +885,104 @@ export default {
 
 .tree-row {
   display: grid;
-  grid-template-columns: 14px 10px 72px minmax(0, 1fr) 28px;
+  grid-template-columns: 12px 10px auto minmax(0, 1fr) auto 26px;
   align-items: center;
-  gap: 7px;
-  min-height: 34px;
-  padding: 0 8px 0 10px;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 7px 0 9px;
   border: 1px solid transparent;
+  border-left: 3px solid transparent;
   border-radius: 9px;
   cursor: pointer;
   font-size: 12px;
   transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.display-row.is-ok {
+  border-left-color: color-mix(in srgb, var(--success) 75%, transparent);
+}
+
+.display-row.has-error {
+  border-left-color: var(--danger);
+}
+
+.display-pts-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 1px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.display-mini-swatch {
+  width: 22px;
+  height: 6px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.2);
+}
+
+.subgroup-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 12px 6px 22px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--neutral-05);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  text-align: left;
+}
+
+.subgroup-toggle:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.seg-pills {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+}
+
+.seg-pills--wrap {
+  flex-wrap: wrap;
+}
+
+.seg-pill {
+  flex: 1 1 auto;
+  min-height: 24px;
+  padding: 2px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.seg-pill:hover {
+  color: var(--text-primary);
+}
+
+.seg-pill.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--accent-strong-30);
 }
 
 .global-row {
@@ -1074,6 +1241,10 @@ export default {
   padding: 8px 10px;
   border-top: 1px solid var(--border-muted);
   background: var(--bg-elevated);
+}
+
+.display-actions :deep(.el-button .el-icon) {
+  margin-right: 4px;
 }
 
 :deep(.el-select .el-input__wrapper),

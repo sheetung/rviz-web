@@ -17,6 +17,117 @@ export function createViewport(scene, containerRef, emit) {
   let directionalLight = null
   let disposed = false
 
+  // Smooth camera fly-to transition state
+  let transition = null
+  const easeOutCubic = t => 1 - Math.pow(1 - t, 3)
+
+  const cancelTransition = () => {
+    transition = null
+  }
+
+  const startTransition = (targetPos, targetLookAt, targetUp, duration = 320) => {
+    if (!camera || !controls) return
+    transition = {
+      startPos: camera.position.clone(),
+      endPos: targetPos.clone(),
+      startTarget: controls.target.clone(),
+      endTarget: targetLookAt.clone(),
+      startUp: camera.up.clone(),
+      endUp: targetUp.clone().normalize(),
+      elapsed: 0,
+      duration
+    }
+  }
+
+  const updateCameraTransition = (deltaMs) => {
+    if (!transition || !camera || !controls) return false
+    transition.elapsed += Math.max(0, deltaMs)
+    const raw = Math.min(1, transition.elapsed / transition.duration)
+    const k = easeOutCubic(raw)
+    camera.position.lerpVectors(transition.startPos, transition.endPos, k)
+    controls.target.lerpVectors(transition.startTarget, transition.endTarget, k)
+    camera.up.lerpVectors(transition.startUp, transition.endUp, k).normalize()
+    camera.lookAt(controls.target)
+    if (raw >= 1) transition = null
+    return true
+  }
+
+  const createRadarGrid = () => {
+    const isLight = typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light'
+    const geometry = new THREE.PlaneGeometry(240, 240, 1, 1)
+    const material = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uMinorColor: { value: new THREE.Color(isLight ? 0x94a3b8 : 0x334155) },
+        uMajorColor: { value: new THREE.Color(isLight ? 0x64748b : 0x475569) },
+        uRingColor: { value: new THREE.Color(isLight ? 0x4f46e5 : 0x6366f1) },
+        uAxisXColor: { value: new THREE.Color(isLight ? 0xdc2626 : 0xf87171) },
+        uAxisYColor: { value: new THREE.Color(isLight ? 0x059669 : 0x34d399) },
+        uOpacityScale: { value: isLight ? 0.55 : 0.72 }
+      },
+      vertexShader: `
+        varying vec2 vWorldXY;
+        void main() {
+          vec4 worldPos = modelMatrix * vec4(position, 1.0);
+          vWorldXY = worldPos.xy;
+          gl_Position = projectionMatrix * viewMatrix * worldPos;
+        }
+      `,
+      fragmentShader: `
+        varying vec2 vWorldXY;
+        uniform vec3 uMinorColor;
+        uniform vec3 uMajorColor;
+        uniform vec3 uRingColor;
+        uniform vec3 uAxisXColor;
+        uniform vec3 uAxisYColor;
+        uniform float uOpacityScale;
+
+        float gridLine(vec2 coord, float stepSize, float width) {
+          vec2 g = abs(fract(coord / stepSize - 0.5) - 0.5) / (fwidth(coord / stepSize) + 1e-5);
+          return 1.0 - min(min(g.x, g.y) / width, 1.0);
+        }
+
+        void main() {
+          float dist = length(vWorldXY);
+          float fade = 1.0 - smoothstep(14.0, 62.0, dist);
+          if (fade <= 0.004) discard;
+
+          float minor = gridLine(vWorldXY, 1.0, 1.05) * 0.28;
+          float major = gridLine(vWorldXY, 5.0, 1.25) * 0.52;
+
+          // Polar radar range rings at 5, 10, 20, 40m
+          float fwDist = fwidth(dist) + 1e-5;
+          float r5  = (1.0 - smoothstep(0.0, fwDist * 1.4, abs(dist - 5.0)))  * 0.34;
+          float r10 = (1.0 - smoothstep(0.0, fwDist * 1.5, abs(dist - 10.0))) * 0.42;
+          float r20 = (1.0 - smoothstep(0.0, fwDist * 1.6, abs(dist - 20.0))) * 0.36;
+          float r40 = (1.0 - smoothstep(0.0, fwDist * 1.8, abs(dist - 40.0))) * 0.28;
+          float ring = max(max(r5, r10), max(r20, r40));
+
+          // Subtle origin axis guide lines
+          vec2 fw = fwidth(vWorldXY) + 1e-5;
+          float axisX = (1.0 - smoothstep(0.0, fw.y * 1.5, abs(vWorldXY.y))) * 0.48 * (1.0 - smoothstep(0.0, 38.0, abs(vWorldXY.x)));
+          float axisY = (1.0 - smoothstep(0.0, fw.x * 1.5, abs(vWorldXY.x))) * 0.48 * (1.0 - smoothstep(0.0, 38.0, abs(vWorldXY.y)));
+
+          vec3 col = uMinorColor;
+          float alpha = minor;
+          if (major > alpha) { col = uMajorColor; alpha = major; }
+          if (ring > alpha * 0.85) { col = mix(col, uRingColor, clamp(ring * 1.35, 0.0, 0.8)); alpha = max(alpha, ring); }
+          if (axisX > alpha) { col = uAxisXColor; alpha = axisX; }
+          if (axisY > alpha) { col = uAxisYColor; alpha = axisY; }
+
+          gl_FragColor = vec4(col, alpha * fade * uOpacityScale);
+        }
+      `
+    })
+    const mesh = new THREE.Mesh(geometry, material)
+    mesh.position.set(0, 0, -0.002)
+    mesh.renderOrder = -10
+    mesh.userData = { type: 'radar_grid' }
+    return mesh
+  }
+
   const initialize = async () => {
     const { OrbitControls } = await import('three/examples/jsm/controls/OrbitControls.js')
     if (disposed || !containerRef.value) return false
@@ -66,6 +177,7 @@ export function createViewport(scene, containerRef, emit) {
     controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE
     controls.mouseButtons.MIDDLE = THREE.MOUSE.PAN
     controls.mouseButtons.RIGHT = THREE.MOUSE.NONE
+    controls.addEventListener('start', cancelTransition)
     controls.addEventListener('end', onCameraChange)
 
     // 创建光照
@@ -78,11 +190,8 @@ export function createViewport(scene, containerRef, emit) {
     directionalLight.shadow.mapSize.width = 2048
     directionalLight.shadow.mapSize.height = 2048
     scene.add(directionalLight)
-    // Three.js的GridHelper默认在XZ平面，需要旋转到XY平面
-    const isLight = typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light'
-    gridHelper = new THREE.GridHelper(20, 20, isLight ? 0x94a3b8 : 0x334155, isLight ? 0xcbd5e1 : 0x1e293b)
-    gridHelper.position.set(0, 0, 0)  // 网格中心在原点
-    gridHelper.rotateX(-Math.PI / 2)  // 旋转90度使网格在XY平面
+    // Infinite radial-fade GLSL radar ground grid in XY plane
+    gridHelper = createRadarGrid()
     scene.add(gridHelper)
     axesHelper = new THREE.AxesHelper(2)
     axesHelper.position.set(0, 0, 0)
@@ -247,6 +356,7 @@ export function createViewport(scene, containerRef, emit) {
 
   const applyCameraState = (cameraState) => {
     if (!controls || !cameraState?.position || !cameraState?.target) return
+    cancelTransition()
     const currentProjection = camera?.isOrthographicCamera ? 'orthographic' : 'perspective'
     activateCamera(cameraState.projection || currentProjection)
     const up = cameraState.up || { x: 0, y: 0, z: 1 }
@@ -269,24 +379,38 @@ export function createViewport(scene, containerRef, emit) {
     controls.update()
   }
 
-  const createGridHelper = () => {
+  const updateGridTheme = () => {
+    if (!gridHelper?.material?.uniforms) return
     const isLight = typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light'
-    const grid = new THREE.GridHelper(20, 20, isLight ? 0x94a3b8 : 0x334155, isLight ? 0xcbd5e1 : 0x1e293b)
-    grid.position.set(0, 0, 0)
-    grid.rotateX(-Math.PI / 2)
-    return grid
+    const u = gridHelper.material.uniforms
+    u.uMinorColor.value.setHex(isLight ? 0x94a3b8 : 0x334155)
+    u.uMajorColor.value.setHex(isLight ? 0x64748b : 0x475569)
+    u.uRingColor.value.setHex(isLight ? 0x4f46e5 : 0x6366f1)
+    u.uAxisXColor.value.setHex(isLight ? 0xdc2626 : 0xf87171)
+    u.uAxisYColor.value.setHex(isLight ? 0x059669 : 0x34d399)
+    u.uOpacityScale.value = isLight ? 0.55 : 0.72
   }
 
-  const updateGridTheme = () => {
-    if (!gridHelper || !scene) return
-    const visible = gridHelper.visible
-    scene.remove(gridHelper)
-    gridHelper.geometry?.dispose?.()
-    if (Array.isArray(gridHelper.material)) gridHelper.material.forEach(m => m?.dispose?.())
-    else gridHelper.material?.dispose?.()
-    gridHelper = createGridHelper()
-    gridHelper.visible = visible
-    scene.add(gridHelper)
+  const getCameraQuaternion = () => (
+    camera ? [camera.quaternion.x, camera.quaternion.y, camera.quaternion.z, camera.quaternion.w] : [0, 0, 0, 1]
+  )
+
+  const flyToAxis = (axis) => {
+    if (!camera || !controls) return
+    const target = controls.target.clone()
+    const dist = Math.max(8, camera.position.distanceTo(target))
+    const dirs = {
+      '+x': { dir: new THREE.Vector3(1, 0, 0), up: new THREE.Vector3(0, 0, 1) },
+      '-x': { dir: new THREE.Vector3(-1, 0, 0), up: new THREE.Vector3(0, 0, 1) },
+      '+y': { dir: new THREE.Vector3(0, 1, 0), up: new THREE.Vector3(0, 0, 1) },
+      '-y': { dir: new THREE.Vector3(0, -1, 0), up: new THREE.Vector3(0, 0, 1) },
+      '+z': { dir: new THREE.Vector3(0, 0, 1), up: new THREE.Vector3(0, 1, 0) },
+      '-z': { dir: new THREE.Vector3(0, 0, -1), up: new THREE.Vector3(0, 1, 0) },
+      iso: { dir: new THREE.Vector3(0, -14, 10).normalize(), up: new THREE.Vector3(0, 0, 1) }
+    }
+    const spec = dirs[axis] || dirs.iso
+    activateCamera('perspective')
+    startTransition(target.clone().addScaledVector(spec.dir, dist), target, spec.up, 340)
   }
 
   const setBackgroundColor = color => {
@@ -301,51 +425,53 @@ export function createViewport(scene, containerRef, emit) {
     if (settings.backgroundColor !== undefined) setBackgroundColor(settings.backgroundColor)
   }
 
-  const setViewPreset = (preset) => {
-
+  const setViewPreset = (preset, animate = false) => {
     if (!perspectiveCamera || !orthographicCamera) return
 
     const target = new THREE.Vector3(0, 0, 0)
+    let nextPos = null
+    let nextUp = new THREE.Vector3(0, 0, 1)
 
     switch (preset) {
       case 'top':
-        // RViz Top-down Orthographic: 正交投影沿 Z 轴俯视 XY 平面
         activateCamera('orthographic')
-        camera.up.set(0, 1, 0)
-        camera.position.set(0, 0, 20)
+        nextUp.set(0, 1, 0)
+        nextPos = new THREE.Vector3(0, 0, 20)
         camera.zoom = 1
         camera.updateProjectionMatrix()
-        camera.lookAt(target)
         break
 
       case 'side':
         activateCamera('perspective')
-        // 侧视图 - 从Y轴侧面看XZ平面
-        camera.up.set(0, 0, 1)
-        camera.position.set(0, -20, 5)
-        camera.lookAt(target)
+        nextUp.set(0, 0, 1)
+        nextPos = new THREE.Vector3(0, -20, 5)
         break
 
       case 'front':
         activateCamera('perspective')
-        // 前视图 - 从X轴前方看YZ平面
-        camera.up.set(0, 0, 1)
-        camera.position.set(20, 0, 5)
-        camera.lookAt(target)
+        nextUp.set(0, 0, 1)
+        nextPos = new THREE.Vector3(20, 0, 5)
         break
 
       case 'iso':
         activateCamera('perspective')
-        // Angled map view with world X horizontal
-        camera.up.set(0, 0, 1)
-        camera.position.set(0, -14, 10)
-        camera.lookAt(target)
+        nextUp.set(0, 0, 1)
+        nextPos = new THREE.Vector3(0, -14, 10)
         break
 
       default:
         resetCamera()
+        return
     }
 
+    if (animate && controls) {
+      startTransition(nextPos, target, nextUp, 340)
+      return
+    }
+    cancelTransition()
+    camera.up.copy(nextUp)
+    camera.position.copy(nextPos)
+    camera.lookAt(target)
     if (controls) {
       controls.target.copy(target)
       controls.update()
@@ -442,10 +568,18 @@ export function createViewport(scene, containerRef, emit) {
 
   const dispose = () => {
     disposed = true
+    cancelTransition()
     window.removeEventListener('resize', onWindowResize)
     containerResizeObserver?.disconnect()
+    controls?.removeEventListener('start', cancelTransition)
     controls?.removeEventListener('end', onCameraChange)
     controls?.dispose()
+    if (gridHelper) {
+      scene.remove(gridHelper)
+      gridHelper.geometry?.dispose?.()
+      gridHelper.material?.dispose?.()
+      gridHelper = null
+    }
     renderer?.dispose()
     renderer?.domElement.remove()
   }
@@ -456,7 +590,8 @@ export function createViewport(scene, containerRef, emit) {
     get controls() { return controls },
     get renderer() { return renderer },
     initialize, dispose, onWindowResize, configure, resetCamera, setGridVisible, setAxesVisible,
-    getCameraState, applyCameraState, setBackgroundColor, updateRenderSettings, setViewPreset,
+    getCameraState, applyCameraState, getCameraQuaternion, updateCameraTransition, flyToAxis,
+    setBackgroundColor, updateRenderSettings, setViewPreset,
     fitCameraToMap, fitCameraToPointCloud
   }
 }

@@ -3,7 +3,8 @@ import { ref, computed, watch } from 'vue'
 export function useChartViewport(props, visibleDataSeries, timeWindow, isPaused, renderNow) {
   const chartContainer = ref(null)
   const chartReady = ref(false)
-  const currentMargin = { top: 18, right: 24, bottom: 26, left: 52 }
+  const currentMargin = { top: 18, right: 62, bottom: 26, left: 52 }
+  const hoverX = ref(null)
   const chartSize = ref({ width: 300, height: 200 })
   const pausedAt = ref(null)
   const zoomLevel = ref(1)
@@ -122,39 +123,95 @@ export function useChartViewport(props, visibleDataSeries, timeWindow, isPaused,
   }
 
   // 生成线条路径
-  const getLinePath = (data) => {
-    if (data.length < 2) return ''
-
+  const sampleSeriesForRender = (data) => {
     const viewRange = view.value
-
-    // 过滤时间窗口内的数据
     const validData = data.filter(point => point.time >= viewRange.start && point.time <= viewRange.end)
+    if (validData.length < 2) return []
+    if (validData.length <= 1000) return validData
+    const step = Math.ceil(validData.length / 1000)
+    const sampled = []
+    for (let i = 0; i < validData.length; i += step) sampled.push(validData[i])
+    if (sampled[sampled.length - 1] !== validData[validData.length - 1]) sampled.push(validData[validData.length - 1])
+    return sampled
+  }
 
-    if (validData.length < 2) return ''
-
-    // 如果数据点太多，进行采样以提高渲染性能
-    let dataToRender = validData
-    if (validData.length > 1000) {
-      // 均匀采样，保持线条的连续性
-      const step = Math.ceil(validData.length / 1000)
-      dataToRender = []
-      for (let i = 0; i < validData.length; i += step) {
-        dataToRender.push(validData[i])
-      }
-      // 确保包含最后一个点
-      if (dataToRender[dataToRender.length - 1] !== validData[validData.length - 1]) {
-        dataToRender.push(validData[validData.length - 1])
-      }
-    }
-
+  const getLinePath = (data) => {
+    const dataToRender = sampleSeriesForRender(data)
+    if (dataToRender.length < 2) return ''
     let path = `M ${getX(dataToRender[0].time)} ${getY(dataToRender[0].value)}`
-
     for (let i = 1; i < dataToRender.length; i++) {
       path += ` L ${getX(dataToRender[i].time)} ${getY(dataToRender[i].value)}`
     }
-
     return path
   }
+
+  const getAreaPath = (data) => {
+    const dataToRender = sampleSeriesForRender(data)
+    if (dataToRender.length < 2) return ''
+    const baseY = chartSize.value.height - currentMargin.bottom
+    let path = `M ${getX(dataToRender[0].time)} ${baseY}`
+    for (let i = 0; i < dataToRender.length; i++) {
+      path += ` L ${getX(dataToRender[i].time)} ${getY(dataToRender[i].value)}`
+    }
+    path += ` L ${getX(dataToRender[dataToRender.length - 1].time)} ${baseY} Z`
+    return path
+  }
+
+  const formatReadout = (val) => {
+    if (!Number.isFinite(val)) return '--'
+    const abs = Math.abs(val)
+    if (abs >= 1000) return val.toFixed(0)
+    if (abs >= 10) return val.toFixed(2)
+    return val.toFixed(3)
+  }
+
+  const onChartHover = (event) => {
+    const rect = event.currentTarget?.getBoundingClientRect?.()
+    if (!rect) return
+    const x = event.clientX - rect.left
+    const minX = currentMargin.left
+    const maxX = chartSize.value.width - currentMargin.right
+    if (x < minX || x > maxX) {
+      hoverX.value = null
+      return
+    }
+    hoverX.value = x
+  }
+
+  const onChartLeave = () => {
+    hoverX.value = null
+  }
+
+  const hoverReadout = computed(() => {
+    if (hoverX.value === null || !visibleDataSeries.value.length) return null
+    const chartWidth = Math.max(1, chartSize.value.width - currentMargin.left - currentMargin.right)
+    const ratio = Math.max(0, Math.min(1, (hoverX.value - currentMargin.left) / chartWidth))
+    const viewRange = view.value
+    const targetTime = viewRange.start + ratio * viewRange.duration
+    const rel = targetTime - viewRange.end
+    const items = []
+    for (const series of visibleDataSeries.value) {
+      if (!series.visible || !series.data.length) continue
+      let best = null
+      let bestDiff = Infinity
+      for (const p of series.data) {
+        const diff = Math.abs(p.time - targetTime)
+        if (diff < bestDiff) { bestDiff = diff; best = p }
+      }
+      if (best) items.push({ id: series.id, name: series.name, color: series.color, value: formatReadout(best.value) })
+    }
+    if (!items.length) return null
+    const rightSide = hoverX.value > chartSize.value.width - 170
+    return {
+      x: hoverX.value,
+      timeLabel: formatRelativeTime(rel, viewRange.duration),
+      items,
+      style: {
+        left: rightSide ? `${Math.max(8, hoverX.value - 160)}px` : `${hoverX.value + 10}px`,
+        top: '14px'
+      }
+    }
+  })
 
   const getVisibleDataPoints = data => {
     const { start, end } = view.value
@@ -249,7 +306,8 @@ export function useChartViewport(props, visibleDataSeries, timeWindow, isPaused,
 
   return {
     chartContainer, chartReady, chartSize, currentMargin, gridSpacing,
-    xTicks, yTicks, getX, getY, getLinePath, getVisibleDataPoints,
+    xTicks, yTicks, getX, getY, getLinePath, getAreaPath, getVisibleDataPoints,
+    hoverReadout, onChartHover, onChartLeave, formatReadout,
     pauseChart, resetZoom, resetTimeAxis, handleZoom, startPan, handlePan, endPan
   }
 }

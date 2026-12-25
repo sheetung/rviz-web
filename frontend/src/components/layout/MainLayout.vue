@@ -4,7 +4,8 @@
       class="main-content"
       :class="{
         'sidebar-collapsed': sidebarCollapsed,
-        'chart-open': showChartDock
+        'chart-open': showChartDock,
+        'zen-mode': zenMode
       }"
       :style="layoutVars"
     >
@@ -37,6 +38,40 @@
           </div>
         </div>
       </section>
+
+      <!-- Interactive 3D Orientation Gizmo -->
+      <OrientationGizmo
+        v-show="!zenMode"
+        :get-quaternion="getCameraQuaternion"
+        @select-axis="flyToAxis"
+      />
+
+      <!-- Floating On-Canvas PointCloud Colorbar (visible in Zen Mode too!) -->
+      <div v-if="activeCloudLegend" class="canvas-colorbar glass-surface" aria-label="点云色带标尺">
+        <span class="cb-label">{{ activeCloudLegend.label }}</span>
+        <span class="cb-val">{{ activeCloudLegend.left }}</span>
+        <span class="cb-strip" :style="{ background: activeCloudLegend.gradient }"></span>
+        <span class="cb-val">{{ activeCloudLegend.right }}</span>
+      </div>
+
+      <!-- Exit Zen Mode Pill -->
+      <button
+        v-if="zenMode"
+        type="button"
+        class="zen-exit-pill glass-surface"
+        @click="toggleZenMode"
+      >退出禅模式 <kbd>Z</kbd></button>
+
+      <!-- Global Command Palette (Ctrl+K / Cmd+K) -->
+      <CommandPalette
+        v-model:open="commandOpen"
+        :actions="paletteActions"
+        :topics="paletteTopics"
+        :frames="availableFrameIds"
+        @run-action="runPaletteAction"
+        @add-topic="addTopicFromPalette"
+        @select-frame="onConfigFixedFrameChange"
+      />
 
       <!-- Floating Left Icon Rail -->
       <nav class="left-rail glass-surface" aria-label="主导航">
@@ -165,6 +200,27 @@
         </button>
 
         <div class="rail-spacer"></div>
+
+        <button
+          type="button"
+          class="rail-btn"
+          title="命令面板 (Ctrl+K)"
+          aria-label="命令面板"
+          @click="openCommandPalette"
+        >
+          <el-icon :size="17"><Search /></el-icon>
+        </button>
+
+        <button
+          type="button"
+          class="rail-btn"
+          :class="{ active: zenMode }"
+          title="禅模式 / 演示模式 (Z)"
+          aria-label="禅模式"
+          @click="toggleZenMode"
+        >
+          <el-icon :size="17"><FullScreen /></el-icon>
+        </button>
 
         <button
           type="button"
@@ -432,6 +488,7 @@
               @follow-frame-change="onFollowFrameChange"
               @odom-topic-change="onOdomTopicChange"
               @position-settings-change="onPositionSettingsChange"
+              @active-legend-change="activeCloudLegend = $event"
             />
           </WorkbenchPanel>
 
@@ -465,11 +522,13 @@
 <script>
 import { ref, computed, nextTick, defineAsyncComponent, watchEffect, onBeforeUnmount } from 'vue'
 import {
-  Aim, ArrowDown, ArrowLeft, ArrowRight, Camera, Connection, DataAnalysis, Flag, Grid,
-  Location, Menu, Monitor, Moon, Refresh, RefreshLeft, Setting, Sunny, VideoCamera, VideoPause, View
+  Aim, ArrowDown, ArrowLeft, ArrowRight, Camera, Connection, DataAnalysis, Flag, FullScreen, Grid,
+  Location, Menu, Monitor, Moon, Refresh, RefreshLeft, Search, Setting, Sunny, VideoCamera, VideoPause, View
 } from '@element-plus/icons-vue'
 
 import Scene3D from '../scene/Scene3D.vue'
+import OrientationGizmo from '../scene/OrientationGizmo.vue'
+import CommandPalette from '../common/CommandPalette.vue'
 import RtspVideoOverlay from '../scene/RtspVideoOverlay.vue'
 import PosePanel from '../panels/PosePanel.vue'
 import TopicConfigPanel from '../scene/TopicConfigPanel.vue'
@@ -497,6 +556,7 @@ export default {
     Connection,
     DataAnalysis,
     Flag,
+    FullScreen,
     Grid,
     Location,
     Menu,
@@ -504,12 +564,15 @@ export default {
     Moon,
     Refresh,
     RefreshLeft,
+    Search,
     Setting,
     Sunny,
     VideoCamera,
     VideoPause,
     View,
     Scene3D,
+    OrientationGizmo,
+    CommandPalette,
     RtspVideoOverlay,
     PosePanel,
     TopicConfigPanel,
@@ -542,6 +605,10 @@ export default {
       selectPanel(id)
     }
     const isSceneRecording = ref(false)
+    const zenMode = ref(false)
+    const commandOpen = ref(false)
+    const activeCloudLegend = ref(null)
+    const paletteTopics = ref([])
     let configuredCameraState = null
     let configuredViewPreset = 'iso'
 
@@ -632,10 +699,101 @@ export default {
       root.style.setProperty('--viewport-bottom', vpBottom)
     })
 
+    const toggleZenMode = () => {
+      zenMode.value = !zenMode.value
+      document.documentElement.classList.toggle('zen-mode', zenMode.value)
+    }
+
+    const openCommandPalette = async () => {
+      paletteTopics.value = displays.topicConfigRef.value?.getAvailableTopics?.() || []
+      if (!paletteTopics.value.length && connectionStore.isConnected) {
+        try {
+          const list = await connectionStore.getTopics()
+          paletteTopics.value = list.filter(t => t.name).map(t => ({
+            name: t.name,
+            messageType: t.message_type || t.messageType || 'unknown'
+          }))
+        } catch { /* ignore */ }
+      }
+      commandOpen.value = true
+    }
+
+    const getCameraQuaternion = () => scene3dRef.value?.getCameraQuaternion?.() || [0, 0, 0, 1]
+    const flyToAxis = (axis) => scene3dRef.value?.flyToAxis?.(axis)
+
+    const paletteActions = computed(() => [
+      { id: 'theme', label: isLightTheme.value ? '切换到深色主题' : '切换到浅色主题', shortcut: '' },
+      { id: 'zen', label: zenMode.value ? '退出禅模式 / 演示视图' : '进入禅模式 / 演示视图', shortcut: 'Z' },
+      { id: 'chart', label: layout.showChartDock.value ? '收起实时曲线' : '展开实时曲线', shortcut: '' },
+      { id: 'add-display', label: '添加 Display 图层…', shortcut: '' },
+      { id: 'panel-topics', label: '打开 Displays 面板', shortcut: '' },
+      { id: 'panel-pose', label: '打开位姿与目标面板', shortcut: '' },
+      { id: 'panel-settings', label: '打开工作区与设置', shortcut: '' },
+      { id: 'grid', label: sceneShowGrid.value ? '隐藏雷达地面网格' : '显示雷达地面网格', shortcut: '' },
+      { id: 'axes', label: sceneShowAxes.value ? '隐藏坐标轴' : '显示坐标轴', shortcut: '' },
+      { id: 'view-top', label: '俯视图 (+Z)', shortcut: '' },
+      { id: 'view-side', label: '侧视图 (-Y)', shortcut: '' },
+      { id: 'view-iso', label: '等距视图', shortcut: '' },
+      { id: 'reset-cam', label: '重置相机视角', shortcut: '' },
+      { id: 'refresh-cloud', label: '刷新点云', shortcut: 'R' },
+      { id: 'screenshot', label: '截图下载 PNG', shortcut: '' },
+      { id: 'record', label: isSceneRecording.value ? '停止录像' : '开始录像 WebM', shortcut: '' }
+    ])
+
+    const runPaletteAction = (id) => {
+      if (id === 'theme') toggleThemeQuick()
+      else if (id === 'zen') toggleZenMode()
+      else if (id === 'chart') layout.toggleChartDock()
+      else if (id === 'add-display') displays.topicConfigRef.value?.openCreateDialog?.()
+      else if (id === 'panel-topics') openRailPanel('topics')
+      else if (id === 'panel-pose') openRailPanel('poseGoal')
+      else if (id === 'panel-settings') openRailPanel('settings')
+      else if (id === 'grid') toggleGrid()
+      else if (id === 'axes') toggleAxes()
+      else if (id === 'view-top') setSceneViewPreset('top')
+      else if (id === 'view-side') setSceneViewPreset('side')
+      else if (id === 'view-iso') setSceneViewPreset('iso')
+      else if (id === 'reset-cam') resetSceneCamera()
+      else if (id === 'refresh-cloud') refreshPointClouds()
+      else if (id === 'screenshot') captureSceneScreenshot()
+      else if (id === 'record') toggleSceneRecording()
+    }
+
+    const addTopicFromPalette = (topic) => {
+      if (!topic?.name) return
+      displays.topicConfigRef.value?.addDisplayTopic?.(topic.name, topic.messageType)
+    }
+
+    const onGlobalKeydown = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key?.toLowerCase() === 'k') {
+        event.preventDefault()
+        if (commandOpen.value) commandOpen.value = false
+        else openCommandPalette()
+        return
+      }
+      if (event.key === 'Escape' && zenMode.value && !commandOpen.value) {
+        toggleZenMode()
+        return
+      }
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return
+      const tag = event.target?.tagName?.toLowerCase()
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || event.target?.isContentEditable) return
+      if (event.key?.toLowerCase() === 'z' && !commandOpen.value) {
+        event.preventDefault()
+        event.stopPropagation()
+        toggleZenMode()
+      }
+    }
+    if (typeof window !== 'undefined') window.addEventListener('keydown', onGlobalKeydown, true)
+
     onBeforeUnmount(() => {
-      if (typeof window !== 'undefined') window.removeEventListener('resize', onResizeWindow)
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('resize', onResizeWindow)
+        window.removeEventListener('keydown', onGlobalKeydown, true)
+      }
       if (typeof document === 'undefined') return
       const root = document.documentElement
+      root.classList.remove('zen-mode')
       root.style.removeProperty('--hud-left')
       root.style.removeProperty('--hud-right')
       root.style.removeProperty('--viewport-bottom')
@@ -755,7 +913,7 @@ export default {
       settingsSnapshot.value.scene.viewPreset = preset
       settingsSnapshot.value.scene.camera = null
       if (scene3dRef.value?.setViewPreset) {
-        scene3dRef.value.setViewPreset(preset)
+        scene3dRef.value.setViewPreset(preset, true)
       }
     }
 
@@ -886,6 +1044,17 @@ export default {
       ...displays,
       activeSceneTool,
       isSceneRecording,
+      zenMode,
+      toggleZenMode,
+      commandOpen,
+      openCommandPalette,
+      paletteActions,
+      paletteTopics,
+      runPaletteAction,
+      addTopicFromPalette,
+      activeCloudLegend,
+      getCameraQuaternion,
+      flyToAxis,
       settingsSnapshot,
       refreshPointClouds,
       captureSceneScreenshot,
@@ -931,13 +1100,92 @@ export default {
   overflow: hidden;
 }
 
-/* Shared frosted-glass island token */
+/* Shared frosted-glass island token with specular top highlight */
 .glass-surface {
   background: var(--surface-glass-strong);
-  backdrop-filter: blur(20px) saturate(150%);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: blur(20px) saturate(155%);
+  -webkit-backdrop-filter: blur(20px) saturate(155%);
   border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--shadow-lg), inset 0 1px 0 var(--glass-specular, rgba(255, 255, 255, 0.12));
+  transition: opacity 0.22s ease, transform 0.22s ease, bottom 0.18s ease;
+}
+
+/* Zen / Demo mode smoothly hides chrome while keeping 3D cloud + colorbar */
+.zen-mode .left-rail,
+.zen-mode .tool-palette,
+.zen-mode .viewport-controls,
+.zen-mode .side-section,
+.zen-mode .resize-handle,
+.zen-mode .chart-dock-shell {
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.98);
+}
+
+.zen-exit-pill {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 70;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.zen-exit-pill kbd {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--neutral-10);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+
+/* Floating on-canvas PointCloud colorbar */
+.canvas-colorbar {
+  position: absolute;
+  left: 76px;
+  bottom: calc(var(--viewport-bottom, 12px) + 50px);
+  z-index: 36;
+  padding: 5px 10px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+.zen-mode .canvas-colorbar {
+  left: 16px;
+  bottom: 16px;
+}
+
+.cb-label {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.cb-val {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+}
+
+.cb-strip {
+  width: 96px;
+  height: 7px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
 }
 
 /* Full-bleed 3D stage */
@@ -1592,6 +1840,10 @@ export default {
     bottom: 64px;
     height: min(46dvh, 320px);
     z-index: 52;
+  }
+
+  .canvas-colorbar {
+    display: none;
   }
 }
 </style>

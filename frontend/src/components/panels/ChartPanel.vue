@@ -186,7 +186,7 @@
       <!-- 图表容器 -->
       <div class="chart-container" ref="chartContainer">
         <svg class="chart-svg" :width="chartSize.width" :height="chartSize.height" v-if="chartReady" v-show="dataSeries.length > 0"
-             @mousedown="startPan" @mousemove="handlePan" @mouseup="endPan" @mouseleave="endPan"
+             @mousedown="startPan" @mousemove="e => { handlePan(e); onChartHover(e) }" @mouseup="endPan" @mouseleave="() => { endPan(); onChartLeave() }"
              @wheel="handleZoom">
           <!-- 网格线 -->
           <g class="grid">
@@ -271,7 +271,29 @@
           </g>
         </g>
 
-          <!-- 数据线 -->
+          <!-- 渐变填充与数据线 -->
+          <defs>
+            <linearGradient
+              v-for="series in visibleDataSeries"
+              :key="`grad-${series.id}`"
+              :id="`series-grad-${series.id}`"
+              x1="0" y1="0" x2="0" y2="1"
+            >
+              <stop offset="0%" :stop-color="series.color" stop-opacity="0.28" />
+              <stop offset="100%" :stop-color="series.color" stop-opacity="0.01" />
+            </linearGradient>
+          </defs>
+
+          <g class="data-areas">
+            <path
+              v-for="series in visibleDataSeries"
+              :key="`area-${series.id}`"
+              :d="getAreaPath(series.data)"
+              :fill="`url(#series-grad-${series.id})`"
+              :style="{ opacity: series.visible ? 1 : 0 }"
+            />
+          </g>
+
           <g class="data-lines">
             <path
               v-for="series in visibleDataSeries"
@@ -279,33 +301,73 @@
               :d="getLinePath(series.data)"
               :stroke="series.color"
               stroke-width="2"
+              stroke-linejoin="round"
+              stroke-linecap="round"
               fill="none"
               class="data-line"
-              :style="{ opacity: series.visible ? 0.8 : 0 }"
+              :style="{ opacity: series.visible ? 0.95 : 0 }"
             />
           </g>
 
-          <!-- 数据点 -->
+          <!-- 十字准星 -->
+          <line
+            v-if="hoverReadout"
+            :x1="hoverReadout.x"
+            :y1="currentMargin.top"
+            :x2="hoverReadout.x"
+            :y2="chartSize.height - currentMargin.bottom"
+            stroke="var(--accent)"
+            stroke-width="1"
+            stroke-dasharray="3 3"
+            opacity="0.7"
+            pointer-events="none"
+          />
+
+          <!-- 数据点与实时数值气泡 -->
           <g class="data-points">
             <g v-for="series in visibleDataSeries" :key="`points-${series.id}`">
-              <circle
-                v-for="(point, pointIndex) in getVisibleDataPoints(series.data)"
-                :key="`point-${series.id}-${pointIndex}`"
-                :cx="getX(point.time)"
-                :cy="getY(point.value, series.yAxisIndex)"
-                r="4"
-                :fill="series.color"
-                :stroke="'white'"
-                :stroke-width="2"
-                class="data-point-end"
-                :style="{ opacity: series.visible ? 1 : 0 }"
-              >
-                <title>{{ series.fieldPath }}: {{ point.value }}</title>
-              </circle>
+              <template v-for="(point, pointIndex) in getVisibleDataPoints(series.data)" :key="`point-${series.id}-${pointIndex}`">
+                <circle
+                  :cx="getX(point.time)"
+                  :cy="getY(point.value, series.yAxisIndex)"
+                  r="8"
+                  :fill="series.color"
+                  class="live-pulse"
+                  :style="{ opacity: series.visible ? 0.28 : 0 }"
+                />
+                <circle
+                  :cx="getX(point.time)"
+                  :cy="getY(point.value, series.yAxisIndex)"
+                  r="3.5"
+                  :fill="series.color"
+                  :stroke="'var(--bg-panel)'"
+                  stroke-width="1.5"
+                  class="data-point-end"
+                  :style="{ opacity: series.visible ? 1 : 0 }"
+                >
+                  <title>{{ series.fieldPath }}: {{ point.value }}</title>
+                </circle>
+                <g
+                  v-if="series.visible"
+                  :transform="`translate(${(chartSize.width - currentMargin.right + 6).toFixed(1)}, ${getY(point.value, series.yAxisIndex).toFixed(1)})`"
+                >
+                  <rect x="0" y="-9" width="50" height="18" rx="5" :fill="series.color" opacity="0.92" />
+                  <text x="25" y="3.5" text-anchor="middle" class="live-badge-text">{{ formatReadout(point.value) }}</text>
+                </g>
+              </template>
             </g>
           </g>
 
         </svg>
+
+        <div v-if="hoverReadout && dataSeries.length > 0" class="chart-hover-tooltip" :style="hoverReadout.style">
+          <div class="tooltip-time">{{ hoverReadout.timeLabel }}</div>
+          <div v-for="item in hoverReadout.items" :key="item.id" class="tooltip-row">
+            <span class="tooltip-dot" :style="{ backgroundColor: item.color }"></span>
+            <span class="tooltip-name">{{ item.name }}</span>
+            <strong class="tooltip-val">{{ item.value }}</strong>
+          </div>
+        </div>
 
         <div v-if="dataSeries.length === 0 && chartReady" class="chart-empty-state">
           <div class="empty-chart-icon">
@@ -322,7 +384,7 @@
           </el-button>
         </div>
 
-        <div v-else-if="chartReady" class="chart-interaction-hint">滚轮缩放时间轴 · 拖动查看历史 · “回到实时”复位</div>
+        <div v-else-if="chartReady && !hoverReadout" class="chart-interaction-hint">滚轮缩放时间轴 · 拖动查看历史 · “回到实时”复位</div>
 
         <div v-if="!chartReady" class="chart-loading">
           <div class="loading-spinner"></div>
@@ -1112,6 +1174,74 @@ export default {
   opacity: 1;
   r: 5;
   filter: drop-shadow(0 0 5px var(--shadow-color-50));
+}
+
+.live-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: chartPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes chartPulse {
+  0%, 100% { transform: scale(1); opacity: 0.32; }
+  50% { transform: scale(1.65); opacity: 0.08; }
+}
+
+.live-badge-text {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  fill: #070a10;
+}
+
+.chart-hover-tooltip {
+  position: absolute;
+  z-index: 8;
+  min-width: 140px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: var(--surface-glass-solid);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-md);
+  pointer-events: none;
+  font-size: 11px;
+}
+
+.tooltip-time {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 0;
+}
+
+.tooltip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.tooltip-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.tooltip-val {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
 }
 
 .chart-loading {

@@ -52,6 +52,74 @@ export function createRobotLayer(
     scene.add(trajectoryLine)
   }
   let robotModel = null
+  let altitudeDropGroup = null
+  let altitudeLine = null
+  let groundRing = null
+  let groundDot = null
+  let pulsePhase = 0
+
+  const createAltitudeDropVisual = () => {
+    altitudeDropGroup = new THREE.Group()
+    altitudeDropGroup.userData = { type: 'uav_altitude_drop' }
+    altitudeDropGroup.visible = false
+
+    const lineGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 0, 1)
+    ])
+    const lineMat = new THREE.LineBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.55
+    })
+    altitudeLine = new THREE.Line(lineGeo, lineMat)
+    altitudeDropGroup.add(altitudeLine)
+
+    const ringGeo = new THREE.RingGeometry(0.28, 0.34, 48)
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.5,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    })
+    groundRing = new THREE.Mesh(ringGeo, ringMat)
+    groundRing.position.z = 0.012
+    altitudeDropGroup.add(groundRing)
+
+    const dotGeo = new THREE.CircleGeometry(0.06, 20)
+    const dotMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    })
+    groundDot = new THREE.Mesh(dotGeo, dotMat)
+    groundDot.position.z = 0.014
+    altitudeDropGroup.add(groundDot)
+
+    scene.add(altitudeDropGroup)
+  }
+
+  const updateAltitudeDrop = (deltaMs) => {
+    if (!altitudeDropGroup || !robotModel) return
+    const show = robotModel.visible && robotPoseInitialized && Math.abs(robotModel.position.z) > 0.08
+    altitudeDropGroup.visible = show
+    if (!show) return
+    const { x, y, z } = robotModel.position
+    const attr = altitudeLine.geometry.getAttribute('position')
+    attr.setXYZ(0, x, y, 0.012)
+    attr.setXYZ(1, x, y, z)
+    attr.needsUpdate = true
+    groundRing.position.set(x, y, 0.012)
+    groundDot.position.set(x, y, 0.014)
+    pulsePhase += deltaMs * 0.004
+    const s = 0.9 + 0.25 * (0.5 + 0.5 * Math.sin(pulsePhase))
+    groundRing.scale.set(s, s, 1)
+    groundRing.material.opacity = 0.28 + 0.28 * (0.5 + 0.5 * Math.cos(pulsePhase))
+  }
+
   const createRobotModel = () => {
     try {
       robotModel = new THREE.Group()
@@ -117,6 +185,7 @@ export function createRobotLayer(
       robotModel.visible = positionSettings.showRobotModel === true
 
       scene.add(robotModel)
+      createAltitudeDropVisual()
     } catch (error) {
       console.warn('Failed to create UAV model:', error)
     }
@@ -186,12 +255,16 @@ export function createRobotLayer(
   }
 
   const updateRobotPoseAnimation = (deltaMilliseconds) => {
-    if (!robotModel || !robotPoseInitialized) return
+    if (!robotModel || !robotPoseInitialized) {
+      if (altitudeDropGroup) altitudeDropGroup.visible = false
+      return
+    }
 
     const positionAlpha = poseDampingAlpha(deltaMilliseconds, ROBOT_POSITION_SMOOTHING_MS)
     const orientationAlpha = poseDampingAlpha(deltaMilliseconds, ROBOT_ORIENTATION_SMOOTHING_MS)
     robotModel.position.lerp(robotPoseTarget.position, positionAlpha)
     robotModel.quaternion.slerp(robotPoseTarget.orientation, orientationAlpha)
+    updateAltitudeDrop(deltaMilliseconds)
   }
 
   const setRobotModelVisible = (visible) => {
@@ -205,6 +278,7 @@ export function createRobotLayer(
   const resetTrajectory = () => {
     robotPoseInitialized = false
     lastRobotPoseUpdate = 0
+    if (altitudeDropGroup) altitudeDropGroup.visible = false
     trajectoryPoints.length = 0
     const trajectoryLine = scene?.children.find(
       child => child.userData?.type === 'global_trajectory'

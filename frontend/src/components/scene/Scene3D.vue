@@ -285,6 +285,7 @@ export default {
       const elapsed = lastTime > 0 ? Math.max(0, currentTime - lastTime) : 0
       lastTime = currentTime
       robot.updateRobotPoseAnimation(Math.min(elapsed, 100))
+      view.updateCameraTransition(Math.min(elapsed, 100))
       view.controls.update()
       navigation.updateSelection()
       view.renderer.render(scene, view.camera)
@@ -367,6 +368,8 @@ export default {
       setGridVisible: view.setGridVisible,
       setAxesVisible: view.setAxesVisible,
       getCameraState: view.getCameraState,
+      getCameraQuaternion: view.getCameraQuaternion,
+      flyToAxis: view.flyToAxis,
       applyCameraState: view.applyCameraState,
       captureScreenshot: capture.captureScreenshot,
       startRecording: capture.startRecording,

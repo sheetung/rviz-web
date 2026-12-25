@@ -104,6 +104,7 @@ export default {
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.28);
   --shadow-md: 0 10px 28px -10px rgba(0, 0, 0, 0.55);
   --shadow-lg: 0 18px 44px -12px rgba(0, 0, 0, 0.65);
+  --glass-specular: rgba(255, 255, 255, 0.12);
   --scrollbar-thumb: rgba(148, 163, 184, 0.28);
   --bg-hover: rgba(255, 255, 255, 0.06);
   --bg-active: rgba(255, 255, 255, 0.1);
@@ -252,6 +253,7 @@ export default {
   --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.06);
   --shadow-md: 0 10px 28px -12px rgba(15, 23, 42, 0.14);
   --shadow-lg: 0 18px 44px -14px rgba(15, 23, 42, 0.2);
+  --glass-specular: rgba(255, 255, 255, 0.85);
   --scrollbar-thumb: rgba(100, 116, 139, 0.32);
   --bg-hover: rgba(15, 23, 42, 0.05);
   --bg-active: rgba(15, 23, 42, 0.09);
@@ -356,8 +358,13 @@ body {
   -webkit-backdrop-filter: blur(18px) saturate(150%);
   border: 1px solid var(--border-strong);
   border-radius: 12px;
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-md), inset 0 1px 0 var(--glass-specular);
   pointer-events: auto;
+}
+
+html.zen-mode .app-header {
+  left: 14px !important;
+  right: 14px !important;
 }
 
 .app-logo {
@@ -435,7 +442,7 @@ body {
   -webkit-backdrop-filter: blur(18px) saturate(150%);
   border: 1px solid var(--border-strong);
   border-radius: 12px;
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-md), inset 0 1px 0 var(--glass-specular);
 }
 
 .header-right .flight-telemetry {
@@ -678,6 +685,13 @@ button,
 .el-popover.el-popper {
   max-width: calc(100vw - 24px);
   box-sizing: border-box;
+}
+
+.el-message {
+  top: 62px !important;
+  border-radius: 10px !important;
+  backdrop-filter: blur(16px);
+  box-shadow: var(--shadow-md) !important;
 }
 
 @media (max-width: 1180px) {

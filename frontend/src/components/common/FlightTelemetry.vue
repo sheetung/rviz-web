@@ -1,7 +1,12 @@
 <template>
   <section class="flight-telemetry" aria-label="飞控状态">
-    <div v-for="item in readings" :key="item.key" class="telemetry-item" :class="item.tone">
-      <span>{{ item.label }}</span>
+    <div v-for="item in readings" :key="item.key" class="telemetry-item" :class="[item.tone, `is-${item.key}`]">
+      <span v-if="item.key === 'mode'" class="t-dot" aria-hidden="true"></span>
+      <span v-if="item.key === 'arming' && item.armed !== undefined" class="t-lock" aria-hidden="true">{{ item.armed ? '🔓' : '🔒' }}</span>
+      <span class="t-label">{{ item.label }}</span>
+      <span v-if="item.key === 'battery' && Number.isFinite(item.percent)" class="t-bat-bar" aria-hidden="true">
+        <span class="t-bat-fill" :style="{ width: `${Math.max(4, Math.min(100, item.percent))}%` }"></span>
+      </span>
       <strong :title="item.text">{{ item.text }}</strong>
     </div>
   </section>
@@ -106,6 +111,40 @@ if (flightVoiceSupported) {
 .telemetry-item.warning { --tone: var(--warning); }
 .telemetry-item.danger { --tone: var(--danger); }
 .telemetry-item.info { --tone: var(--info); }
+
+.t-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tone);
+  flex: 0 0 auto;
+}
+
+.t-lock {
+  font-size: 11px;
+  line-height: 1;
+}
+
+.t-bat-bar {
+  width: 30px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--neutral-15);
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+
+.t-bat-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--tone);
+  transition: width 0.25s ease;
+}
+
+.telemetry-item.is-arming.warning strong {
+  text-shadow: 0 0 10px var(--warning-soft);
+}
 @media (max-width: 740px) {
   .flight-telemetry {
     display: grid;
