@@ -10,7 +10,7 @@ import re
 import subprocess
 import tarfile
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 FILES = (
     "README.md", "readme/README.en.md", "LICENSE", "config/ros1.env", "config/ros2.env", ".node-version", ".npm-version", ".gitattributes",
     "start.sh", "install.sh", "release.sh",
@@ -18,7 +18,7 @@ FILES = (
     "frontend/vite.config.js", "frontend/.eslintrc.cjs",
     "backend/management/pyproject.toml", "backend/management/uv.lock", "backend/management/.flake8",
     "backend/tests/interfaces/CMakeLists.txt", "backend/tests/interfaces/package.xml",
-    "scripts/benchmarks/CMakeLists.txt", "scripts/benchmarks/fastdds-shm.xml",
+    "tools/benchmarks/CMakeLists.txt", "tools/benchmarks/fastdds-shm.xml",
     "backend/CMakeLists.txt", "backend/README.md", "backend/VERSION",
     "backend/include/cloudtrace/version.hpp.in",
     "workspaces/default.cloudtrace",
@@ -26,7 +26,7 @@ FILES = (
 TREES = (
     "frontend/src", "frontend/server", "frontend/public", "frontend/tests", "backend/management/app", "backend/management/tests",
     "backend/src", "backend/include", "backend/scripts", "backend/tests",
-    "scripts",
+    "scripts", "tools",
 )
 EXTENSIONS = {".py", ".sh", ".bash", ".js", ".mjs", ".cjs", ".ts", ".vue", ".css",
               ".html", ".json", ".cpp", ".hpp", ".h", ".svg", ".png", ".jpg", ".ico", ".md"}

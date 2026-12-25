@@ -1,4 +1,4 @@
-"""Pure-data exporter regressions; run with python3 -m unittest discover -s scripts."""
+"""Pure-data exporter regressions; run with python3 -m unittest discover -s tools/tests."""
 
 from pathlib import Path
 import tempfile
@@ -6,7 +6,7 @@ import unittest
 
 import numpy as np
 
-from export_glim_map import read_submap, voxel_filter
+from tools.mapping.export_glim_map import read_submap, voxel_filter
 
 
 class ExportTests(unittest.TestCase):

@@ -20,7 +20,7 @@ WEB_ACCESS=lan
 ```bash
 ./start.sh sync
 ./start.sh
-python3 scripts/check-deployment.py --url http://127.0.0.1:3000 --middleware ros1
+python3 tools/packaging/check-deployment.py --url http://127.0.0.1:3000 --middleware ros1
 ```
 
 脚本从 setup 自动识别 ROS 1。网页与 ROS 2 共用 `/ws/v2/ros`，无需配置 WebSocket URL。默认禁止 ROS 发布。
@@ -73,7 +73,7 @@ node frontend/tests/gazeboSmoke.mjs 180 3000 ros1
 终端一运行 `./start.sh`；终端二在项目根目录运行：
 
 ```bash
-./scripts/demo-pointcloud.sh
+./tools/simulation/demo-pointcloud.sh
 ```
 
 该脚本需要系统 Python 3 或项目 Python 能导入 rospy、NumPy 和标准消息包。脚本按 `.env` 加载 ROS1 环境，默认每秒 5 帧同步发布：

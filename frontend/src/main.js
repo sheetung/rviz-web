@@ -8,7 +8,6 @@ import { createPinia } from 'pinia'
 import 'element-plus/es/components/message/style/css'
 
 import App from './App.vue'
-import router from './router'
 import { configApi } from './services/api'
 import { loadStartupWorkspace } from './utils/startupConfig'
 
@@ -20,8 +19,5 @@ app.provide('startupWorkspace', startup)
 
 // 状态管理
 app.use(createPinia())
-
-// 路由
-app.use(router)
 
 app.mount('#app')

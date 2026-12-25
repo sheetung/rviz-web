@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
+const root = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const args = process.argv.slice(2)
 const checkOnly = args.includes('--check')
 const positional = args.filter(arg => arg !== '--check')
@@ -10,7 +10,7 @@ const [component, requestedVersion] = positional
 const versionPattern = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
 
 if (!['frontend', 'backend', 'management'].includes(component) || positional.length > 2) {
-  throw new Error('Usage: node scripts/sync-version.mjs <frontend|backend|management> [version] [--check]')
+  throw new Error('Usage: node tools/packaging/sync-version.mjs <frontend|backend|management> [version] [--check]')
 }
 if (requestedVersion && !versionPattern.test(requestedVersion)) {
   throw new Error(`Invalid semantic version: ${requestedVersion}`)

@@ -20,7 +20,7 @@ def main():
         "output", type=Path, help="New output directory; never overwritten"
     )
     args = parser.parse_args()
-    root = Path(__file__).resolve().parents[1]
+    root = Path(__file__).resolve().parents[2]
     runtime = root / "local_data/glim_runtime/root"
     prefix = runtime / "opt/ros/humble"
     executable = prefix / "lib/glim_ros/glim_rosbag"

@@ -166,7 +166,7 @@ async def scenario(case, args, index):
             preview_log=(target/'preview.log').open('w'); logs.append(preview_log)
             processes['preview']=subprocess.Popen(preview_cmd, cwd=ROOT/'frontend', env=env, stdout=preview_log, stderr=subprocess.STDOUT, start_new_session=True)
             await asyncio.sleep(1)
-            spawn('browser', ['node', str(ROOT/'scripts/benchmarks/browser.cjs'), f'http://127.0.0.1:{args.port+2}/', str(target.resolve())])
+            spawn('browser', ['node', str(ROOT/'tools/benchmarks/browser.cjs'), f'http://127.0.0.1:{args.port+2}/', str(target.resolve())])
             ready=target/'browser-ready.json'
             for _ in range(450):
                 if ready.exists(): break

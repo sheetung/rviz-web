@@ -190,7 +190,7 @@ v2 点云单类型场景还记录到隐藏图表面板“没有支持的消息�
 
 ## 复现与原始证据
 
-- [基准脚本与命令](../scripts/benchmarks/README.md)
+- [基准脚本与命令](../tools/benchmarks/README.md)
 - [全部归一化结果 JSON](benchmarks/ros2-map-2026-09-15/results.json)
 - [汇总 CSV](benchmarks/ros2-map-2026-09-15/summary.csv)
 - [原始采样、计划和日志归档](benchmarks/ros2-map-2026-09-15/raw-evidence.tar.gz)

@@ -13,7 +13,7 @@
 另一个终端运行模拟器：
 
 ```bash
-./scripts/simulate-uav.sh
+./tools/simulation/simulate-uav.sh
 ```
 
 默认室外道路。首次运行会创建 `workspaces/sim-uav-outdoor.cloudtrace`；网页打开“设置”，在“读取工作区”中选中该文件并点击“读取”。场景已配置地图、扫描、无人机模型、路线、尾迹、里程计和跟随相机。原来的默认配置及同名已有配置均不会覆盖。
@@ -21,7 +21,7 @@
 室内场景：
 
 ```bash
-./scripts/simulate-uav.sh --scene indoor --height 0.4 --speed 1
+./tools/simulation/simulate-uav.sh --scene indoor --height 0.4 --speed 1
 ```
 
 先停止旧模拟器，再切换场景；读取 `sim-uav-indoor.cloudtrace`。同一个 ROS 域/Master 内只允许一个本项目模拟器。
@@ -51,13 +51,13 @@ ros2 topic pub --once /goal_pose geometry_msgs/msg/PoseStamped \
 恢复巡航（自动加载 .env 的 ROS 环境）：
 
 ```bash
-./scripts/simulate-uav.sh --resume
+./tools/simulation/simulate-uav.sh --resume
 ```
 
 停止当前域内的模拟器：
 
 ```bash
-./scripts/simulate-uav.sh --stop
+./tools/simulation/simulate-uav.sh --stop
 ```
 
 也可以直接向 /sim/uav/resume 或 /sim/uav/stop 发布 std_msgs/msg/Empty。
@@ -90,9 +90,9 @@ ros2 topic pub --once /goal_pose geometry_msgs/msg/PoseStamped \
 ## 参数与边界
 
 ```bash
-./scripts/simulate-uav.sh --scene outdoor --speed 2 --height 1.2 --range 30 --rate 10
+./tools/simulation/simulate-uav.sh --scene outdoor --speed 2 --height 1.2 --range 30 --rate 10
 # 有限时长验收；正常不传 duration，默认一直运行
-./scripts/simulate-uav.sh --duration 60 --noise 0
+./tools/simulation/simulate-uav.sh --duration 60 --noise 0
 ```
 
 height 是相对录制时雷达轨迹的高度偏移，不是地形跟随高度；speed 是巡航峰值速度参数，目标转换为平滑位置轨迹，不是飞控速度约束。增加量程、扫描频率会提高 CPU 消耗。扫描在单独工作线程计算，同时最多一帧计算，不会堆积任务；尾迹和控制请求队列也有固定上限。
@@ -102,7 +102,7 @@ height 是相对录制时雷达轨迹的高度偏移，不是地形跟随高度�
 核心测试：
 
 ```bash
-PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 backend/management/.venv/bin/python -m pytest scripts/simulation/test_scene.py -q
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 backend/management/.venv/bin/python -m pytest tools/tests/test_scene.py -q
 ```
 
 ## 本轮验证

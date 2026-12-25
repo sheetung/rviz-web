@@ -17,6 +17,18 @@
 
 新增显示类型时，分别处理消息解码、图层生命周期和显示项配置；不要在 UI 上重复解码 ROS 数据。普通话题使用最新帧，增量点云保留有界历史。释放图层时应同时释放订阅、回调及绘制资源。
 
+## 工具与运行时
+
+`scripts/` 只放启动、安装和 ROS 环境所需的脚本。其余命令在仓库根目录执行：
+
+| 目录 | 用途 |
+| --- | --- |
+| `tools/simulation/` | [无人机仿真](uav-simulator.md)和 [ROS 1 演示点云](ros1-testing.md) |
+| `tools/mapping/` | [室内](indoor-mapping-replay.md)和[室外](outdoor-mapping-replay.md)数据转换、建图和回放 |
+| `tools/benchmarks/` | [性能基准](../tools/benchmarks/README.md) |
+| `tools/packaging/` | [部署检查、打包](deployment.md)、组件版本校验 |
+| `tools/tests/` | 运行 `backend/management/.venv/bin/python -m pytest -q tools/tests` |
+
 ## 管理接口
 
 后端配置 API：

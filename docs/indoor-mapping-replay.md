@@ -2,7 +2,7 @@
 
 ## 连续累积地图（优先使用）
 
-`scripts/export_accumulating_map.py` 从原始 Mid360 扫描与已保存的 GLIM 雷达轨迹
+`tools/mapping/export_accumulating_map.py` 从原始 Mid360 扫描与已保存的 GLIM 雷达轨迹
 生成约 5 Hz 完整地图快照，历史点保留、新扫描逐步加入，替代首版 9 次子地图更新。
 按每个点的绝对时间做平移线性插值和旋转 SLERP，再以 10 cm 体素保留首个观测点。
 这是离线轨迹驱动的累积展示，运动补偿是轨迹插值近似，不等同于 GLIM 内部 IMU
@@ -20,7 +20,7 @@ ros2 bag play ./local_data/IndoorOffice1_accumulating_01/map_bag
 复现（需要系统 NumPy、SciPy 及已 source 的 Humble；不改后端依赖）：
 
 ```bash
-PYTHONNOUSERSITE=1 python3 scripts/export_accumulating_map.py \
+PYTHONNOUSERSITE=1 python3 tools/mapping/export_accumulating_map.py \
   local_data/IndoorOffice1_ros2_full \
   local_data/IndoorOffice1_glim_cpu_01/dump/traj_lidar.txt \
   local_data/IndoorOffice1_accumulating_new
@@ -163,9 +163,9 @@ ros2 bag play local_data/IndoorOffice1_map_01/map_bag
 复现（输出目录必须不存在；先 source Humble）：
 
 ```bash
-python3 scripts/run_indoor_mapping.py local_data/IndoorOffice1_ros2_full local_data/IndoorOffice1_glim_cpu_new
-python3 scripts/export_glim_map.py local_data/IndoorOffice1_glim_cpu_new/dump local_data/IndoorOffice1_map_new
-python3 -m unittest discover -s scripts -p 'test_export_glim_map.py'
+python3 tools/mapping/run_indoor_mapping.py local_data/IndoorOffice1_ros2_full local_data/IndoorOffice1_glim_cpu_new
+python3 tools/mapping/export_glim_map.py local_data/IndoorOffice1_glim_cpu_new/dump local_data/IndoorOffice1_map_new
+python3 -m unittest discover -s tools/tests -p 'test_export_glim_map.py'
 ```
 
 ## 前端通过什么显示“累积”
@@ -201,12 +201,12 @@ ros2 bag play local_data/IndoorOffice1_ros2_full
 只查看 Mid360 扫描时可以把 Fixed Frame 设为 `mid360_frame`；没有正确 TF 时不要
 把它设成 `world` 并期待自动配准。
 
-转换工具为 `scripts/prepare_mapping_bag.py`，不修改后端依赖；需要先 source Humble，
+转换工具为 `tools/mapping/prepare_mapping_bag.py`，不修改后端依赖；需要先 source Humble，
 再在含 rosbags 的临时工具环境运行。示例（目标必须不存在，避免覆盖）：
 
 ```bash
 uv run --no-project --python backend/management/.venv/bin/python --with rosbags \
-  python scripts/prepare_mapping_bag.py \
+  python tools/mapping/prepare_mapping_bag.py \
   /home/ubt/Documents/multi_modal_lidar_dataset/dataset/indoor/IndoorOffice1/IndoorOffice1_dataset.bag \
   local_data/IndoorOffice1_ros2_full_new
 ```

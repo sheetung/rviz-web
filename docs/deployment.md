@@ -70,7 +70,7 @@ CLOUDTRACE_POINTCLOUD_CROP=-20,-20,-5,20,20,10
 ## 检查与升级
 
 ```bash
-python3 scripts/check-deployment.py --url http://127.0.0.1:3000 --middleware ros2
+python3 tools/packaging/check-deployment.py --url http://127.0.0.1:3000 --middleware ros2
 # ROS1 实例使用 --middleware ros1
 ```
 
@@ -85,7 +85,7 @@ python3 scripts/check-deployment.py --url http://127.0.0.1:3000 --middleware ros
 ## 源码发布包
 
 ```bash
-python3 scripts/package-source.py 2.0.0-dev.4
+python3 tools/packaging/package-source.py 2.0.0-dev.4
 cd dist
 sha256sum -c cloudtrace-2.0.0-dev.4-source.tar.gz.sha256
 tar -xzf cloudtrace-2.0.0-dev.4-source.tar.gz

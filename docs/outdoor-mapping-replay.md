@@ -19,7 +19,7 @@ Odometry 用于可视化位置；twist 和 covariance 未估计，默认零不�
 复现：
 
 ```bash
-python3 scripts/add_mapping_tracking.py \
+python3 tools/mapping/add_mapping_tracking.py \
   local_data/OutdoorRoad_cut0_accumulating_01/map_bag \
   local_data/OutdoorRoad_cut0_glim_cpu_01/dump/traj_lidar.txt \
   local_data/OutdoorRoad_cut0_tracking_new
@@ -67,11 +67,11 @@ IMU 去畸变的精确复现。体素尺寸不是建图精度。当前不添加�
 复现（输出必须是新目录；先 source Humble，转换另需隔离工具环境中的 rosbags）：
 
 ```bash
-python3 scripts/prepare_mapping_bag.py \
+python3 tools/mapping/prepare_mapping_bag.py \
   /home/ubt/Documents/multi_modal_lidar_dataset/dataset/outdoor/OutdoorRoad-cut0/OutdoorRoad_cut0.bag \
   local_data/OutdoorRoad_cut0_ros2_new --pose-topic /gnss_pose
-python3 scripts/run_indoor_mapping.py local_data/OutdoorRoad_cut0_ros2_new local_data/OutdoorRoad_cut0_glim_new
-PYTHONNOUSERSITE=1 python3 scripts/export_accumulating_map.py \
+python3 tools/mapping/run_indoor_mapping.py local_data/OutdoorRoad_cut0_ros2_new local_data/OutdoorRoad_cut0_glim_new
+PYTHONNOUSERSITE=1 python3 tools/mapping/export_accumulating_map.py \
   local_data/OutdoorRoad_cut0_ros2_new \
   local_data/OutdoorRoad_cut0_glim_new/dump/traj_lidar.txt \
   local_data/OutdoorRoad_cut0_accumulating_new --voxel 0.2

@@ -13,9 +13,9 @@ import signal
 import time
 
 import numpy as np
-from simulation.scene import Flight, Patrol, World, load_map
+from scene import Flight, Patrol, World, load_map
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 MAP_FRAME, BODY_FRAME, LIDAR_FRAME = "sim_map", "sim_uav/base_link", "sim_uav/lidar"
 PREFIX = "/sim/uav"
 LIDAR_OFFSET = np.array([0., 0., .18])

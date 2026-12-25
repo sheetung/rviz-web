@@ -5,7 +5,7 @@ import unittest
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
-spec = importlib.util.spec_from_file_location('demo_pointcloud', ROOT / 'scripts/demo_pointcloud.py')
+spec = importlib.util.spec_from_file_location('demo_pointcloud', ROOT / 'tools/simulation/demo_pointcloud.py')
 demo = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(demo)
 

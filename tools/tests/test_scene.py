@@ -3,8 +3,8 @@ from pathlib import Path
 import sys
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from simulation.scene import Flight, Patrol, World, load_map
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "simulation"))
+from scene import Flight, Patrol, World, load_map
 
 
 def route(tmp_path):

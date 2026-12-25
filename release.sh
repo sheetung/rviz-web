@@ -84,8 +84,8 @@ main() {
 
   trap restore_generated_files ERR
   GENERATED=true
-  node scripts/sync-version.mjs "$COMPONENT" "$VERSION"
-  node scripts/sync-version.mjs "$COMPONENT" --check
+  node tools/packaging/sync-version.mjs "$COMPONENT" "$VERSION"
+  node tools/packaging/sync-version.mjs "$COMPONENT" --check
 
   if [[ "$COMPONENT" == "frontend" ]]; then
     command -v npm >/dev/null 2>&1 || fail "Missing command: npm"

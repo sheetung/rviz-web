@@ -8,11 +8,11 @@
 
 ```bash
 source /opt/ros/humble/setup.bash
-cmake -S scripts/benchmarks -B /tmp/cloudtrace-map-bench/build -DCMAKE_BUILD_TYPE=Release
+cmake -S tools/benchmarks -B /tmp/cloudtrace-map-bench/build -DCMAKE_BUILD_TYPE=Release
 cmake --build /tmp/cloudtrace-map-bench/build -j2
-python3 scripts/benchmarks/prepare_map.py local_data/IndoorOffice1_map_01/map.ply /tmp/cloudtrace-map-bench/indoor.xyz
-python3 scripts/benchmarks/prepare_map.py local_data/IndoorOffice1_accumulating_01/map.ply /tmp/cloudtrace-map-bench/indoor_dense.xyz
-python3 scripts/benchmarks/prepare_map.py local_data/OutdoorRoad_cut0_accumulating_01/map.ply /tmp/cloudtrace-map-bench/outdoor.xyz
+python3 tools/benchmarks/prepare_map.py local_data/IndoorOffice1_map_01/map.ply /tmp/cloudtrace-map-bench/indoor.xyz
+python3 tools/benchmarks/prepare_map.py local_data/IndoorOffice1_accumulating_01/map.ply /tmp/cloudtrace-map-bench/indoor_dense.xyz
+python3 tools/benchmarks/prepare_map.py local_data/OutdoorRoad_cut0_accumulating_01/map.ply /tmp/cloudtrace-map-bench/outdoor.xyz
 ```
 
 `prepare_map.py` 仅接受本项目导出的 binary little-endian XYZ PLY，并记录完整 XYZ 数据 SHA-256。地图只读，提取文件写入指定临时目录。
@@ -35,7 +35,7 @@ JSON 数组中每项是一轮；进程在轮次之间重启。例：
 - `browser:true`：使用真实生产前端和 Chromium，替代协议接收客户端。
 
 ```bash
-backend/management/.venv/bin/python scripts/benchmarks/run.py \
+backend/management/.venv/bin/python tools/benchmarks/run.py \
   --plan /path/to/plan.json --output /tmp/unique-benchmark-results \
   --native backend/build/ros2/cloudtrace_native
 ```
@@ -48,7 +48,7 @@ backend/management/.venv/bin/python scripts/benchmarks/run.py \
 使用以下参数启用测试专用 SHM-only 配置：
 
 ```bash
---dds-profile scripts/benchmarks/fastdds-shm.xml
+--dds-profile tools/benchmarks/fastdds-shm.xml
 ```
 
 它将测试参与者的共享内存段设为 64 MiB，最大传输消息设为 20,000,000 B，禁用内置 UDP 传输；只适用于同机对照，不代表跨机器网络性能。XML 由 `FASTRTPS_DEFAULT_PROFILES_FILE` 仅传给测试子进程。配置依据：[Fast DDS 2.6 共享内存文档](https://fast-dds.docs.eprosima.com/en/2.6.x/fastdds/transport/shared_memory/shared_memory.html)。
@@ -82,7 +82,7 @@ export CHROMIUM_PATH=/absolute/path/to/chrome
 当前原生服务沿用 Beast 默认自动分片。以下命令只修改临时源码副本：
 
 ```bash
-python3 scripts/benchmarks/make_variant.py /tmp/cloudtrace-native-no-fragment
+python3 tools/benchmarks/make_variant.py /tmp/cloudtrace-native-no-fragment
 cmake -S /tmp/cloudtrace-native-no-fragment -B /tmp/cloudtrace-native-no-fragment-build -DROS_VERSION=2 -DCMAKE_BUILD_TYPE=Release
 cmake --build /tmp/cloudtrace-native-no-fragment-build -j2
 ctest --test-dir /tmp/cloudtrace-native-no-fragment-build --output-on-failure
@@ -95,8 +95,8 @@ ctest --test-dir /tmp/cloudtrace-native-no-fragment-build --output-on-failure
 ## 汇总证据
 
 ```bash
-python3 scripts/benchmarks/collect.py /tmp/cloudtrace-map-bench docs/benchmarks/ros2-map-2026-09-15
-MPLCONFIGDIR=/tmp/cloudtrace-map-mpl python3 -s scripts/benchmarks/plot.py docs/benchmarks/ros2-map-2026-09-15/results.json
+python3 tools/benchmarks/collect.py /tmp/cloudtrace-map-bench docs/benchmarks/ros2-map-2026-09-15
+MPLCONFIGDIR=/tmp/cloudtrace-map-mpl python3 -s tools/benchmarks/plot.py docs/benchmarks/ros2-map-2026-09-15/results.json
 ```
 
 绘图需要相互兼容的 NumPy / Matplotlib；本机用系统 Python 的 `-s` 避开用户目录中不同版本的 NumPy。

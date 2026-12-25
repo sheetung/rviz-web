@@ -14,13 +14,13 @@
     </div>
 
     <div class="app-content">
-      <router-view />
+      <MainLayout />
     </div>
   </div>
 </template>
 
 <script>
-import { onMounted, onUnmounted } from 'vue'
+import { defineAsyncComponent, onMounted, onUnmounted } from 'vue'
 import ConnectionStatus from './components/common/ConnectionStatus.vue'
 import FlightTelemetry from './components/common/FlightTelemetry.vue'
 import { useConnectionStore } from './composables/useConnectionStore'
@@ -29,10 +29,12 @@ import { productName } from './config/brand.js'
 export default {
   name: 'App',
   components: {
+    MainLayout: defineAsyncComponent(() => import('./components/layout/MainLayout.vue')),
     ConnectionStatus,
     FlightTelemetry
   },
   setup() {
+    document.title = `${productName} · ROS 可视化工作台`
     const connectionStore = useConnectionStore()
 
     onMounted(() => {

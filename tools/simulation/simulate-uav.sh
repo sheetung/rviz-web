@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$PROJECT_ROOT/start.sh"
 load_env
 load_ros
@@ -14,4 +14,4 @@ if [[ "$ROS_VERSION" == 1 ]]; then
 else
   check_ros_python "$python" || fail "The simulator needs rclpy and numpy in backend/management/.venv."
 fi
-exec "$python" "$PROJECT_ROOT/scripts/simulate_uav.py" "$@"
+exec "$python" "$PROJECT_ROOT/tools/simulation/simulate_uav.py" "$@"

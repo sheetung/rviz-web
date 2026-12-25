@@ -244,7 +244,7 @@ async def run(args):
     # Actual map simulation: three reading clients and one deliberately stalled socket.
     native = start('soak-native', [native_path, '--port', str(PORT)], env)
     await ready(native)
-    simulator = start('simulator', [str(ROOT/'backend/management/.venv/bin/python'), 'scripts/simulate_uav.py', '--no-config'], env)
+    simulator = start('simulator', [str(ROOT/'backend/management/.venv/bin/python'), 'tools/simulation/simulate_uav.py', '--no-config'], env)
     clients = [await connect() for _ in range(3)]
     for ws in clients:
         await subscribe(ws, '/sim/uav/points')

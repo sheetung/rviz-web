@@ -7,7 +7,7 @@ import tarfile
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-spec = importlib.util.spec_from_file_location("package_source", ROOT / "scripts/package-source.py")
+spec = importlib.util.spec_from_file_location("package_source", ROOT / "tools/packaging/package-source.py")
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
@@ -64,6 +64,10 @@ def test_bundle_rejects_symlink_sources(tmp_path):
 def test_release_has_all_flight_audio_and_ros_test_interfaces():
     paths = set(module.source_files(ROOT))
     for name in ("config/ros1.env", "config/ros2.env", "scripts/environment.sh", "frontend/server/access.js"):
+        assert Path(name) in paths
+    for name in ("tools/packaging/package-source.py", "tools/packaging/sync-version.mjs",
+                 "tools/simulation/simulate_uav.py", "tools/simulation/scene.py",
+                 "tools/benchmarks/CMakeLists.txt", "tools/benchmarks/fastdds-shm.xml"):
         assert Path(name) in paths
     assert Path("frontend/public/cloudtrace.svg") in paths
     assert Path("frontend/src/config/brand.js") in paths

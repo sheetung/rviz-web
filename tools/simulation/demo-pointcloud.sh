@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$PROJECT_ROOT/start.sh"
 load_env
 load_ros
@@ -8,4 +8,4 @@ load_ros
 python="$(ros1_python demo)" || fail "ROS 1 demo requires Python 3 with rospy, numpy and ROS message packages"
 "$python" "$PROJECT_ROOT/scripts/ros1-master.py" check \
   || fail "Start ./start.sh (or your ROS Master) before this demo"
-exec "$python" "$PROJECT_ROOT/scripts/demo_pointcloud.py" "$@"
+exec "$python" "$PROJECT_ROOT/tools/simulation/demo_pointcloud.py" "$@"

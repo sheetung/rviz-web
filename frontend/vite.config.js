@@ -38,7 +38,7 @@ export default defineConfig({
     vue(),
     AutoImport({
       resolvers: [ElementPlusResolver()],
-      imports: ['vue', 'vue-router', 'pinia']
+      imports: ['vue', 'pinia']
     }),
     Components({
       resolvers: [ElementPlusResolver()]
@@ -62,7 +62,6 @@ export default defineConfig({
           if (id.includes('/element-plus/') || id.includes('/@element-plus/')) return 'element'
           if (
             id.includes('/vue/') ||
-            id.includes('/vue-router/') ||
             id.includes('/pinia/') ||
             id.includes('/@vue/')
           ) {

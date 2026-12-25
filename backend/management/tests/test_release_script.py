@@ -37,7 +37,7 @@ def test_component_versions_are_synchronized_with_their_locks():
         result = subprocess.run(
             [
                 "node",
-                "scripts/sync-version.mjs",
+                "tools/packaging/sync-version.mjs",
                 component,
                 "--check",
             ],
@@ -51,12 +51,12 @@ def test_component_versions_are_synchronized_with_their_locks():
 
 def test_components_can_be_versioned_independently(tmp_path):
     temporary_root = tmp_path / "repo"
-    (temporary_root / "scripts").mkdir(parents=True)
+    (temporary_root / "tools/packaging").mkdir(parents=True)
     (temporary_root / "frontend").mkdir()
     (temporary_root / "backend" / "management").mkdir(parents=True)
     shutil.copy2(
-        PROJECT_ROOT / "scripts/sync-version.mjs",
-        temporary_root / "scripts/sync-version.mjs",
+        PROJECT_ROOT / "tools/packaging/sync-version.mjs",
+        temporary_root / "tools/packaging/sync-version.mjs",
     )
     for relative_path in (
         "backend/VERSION",
@@ -73,7 +73,7 @@ def test_components_can_be_versioned_independently(tmp_path):
     frontend_result = subprocess.run(
         [
             "node",
-            "scripts/sync-version.mjs",
+            "tools/packaging/sync-version.mjs",
             "frontend",
             "2.0.0",
         ],
@@ -97,7 +97,7 @@ def test_components_can_be_versioned_independently(tmp_path):
     backend_result = subprocess.run(
         [
             "node",
-            "scripts/sync-version.mjs",
+            "tools/packaging/sync-version.mjs",
             "backend",
             "1.3.1",
         ],
