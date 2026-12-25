@@ -104,7 +104,7 @@ export default {
 
 <style scoped>
 .workbench-panel {
-  min-width: 200px;
+  min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -130,20 +130,13 @@ export default {
   height: var(--panel-header-h);
   flex: 0 0 var(--panel-header-h);
   background: var(--bg-header);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--border-muted);
   display: flex;
   align-items: center;
   justify-content: space-between;
-    gap: 6px;
-    padding: 0 8px;
-    user-select: none;
-  }
-
-  .workbench-panel-content {
-    flex: 1;
-    min-height: 0;
-    overflow: auto;
-    padding: 8px;
+  gap: 6px;
+  padding: 0 12px;
+  user-select: none;
 }
 
 .workbench-panel-header.clickable:hover h5 {
@@ -151,9 +144,11 @@ export default {
 }
 
 .workbench-panel-header h5 {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
-  color: var(--text-primary);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
   margin: 0;
   min-width: 0;
   overflow: hidden;
@@ -164,8 +159,8 @@ export default {
 
 .collapse-btn {
   flex: 0 0 auto;
-  width: 32px;
-  height: 32px;
+  width: 26px;
+  height: 26px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -175,19 +170,18 @@ export default {
   color: var(--text-secondary);
   cursor: pointer;
   padding: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .collapse-btn:hover {
   color: var(--accent);
-  border-color: var(--border);
-  background: var(--bg-panel);
+  background: var(--bg-hover);
 }
 
 .workbench-panel-content {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: var(--space-2);
+  padding: 10px 12px;
 }
-
 </style>

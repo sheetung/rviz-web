@@ -709,7 +709,7 @@ export default {
 .main-layout {
   height: 100%;
   min-height: 0;
-  background: var(--bg-surface);
+  background: var(--bg-app);
 }
 
 .main-content {
@@ -717,9 +717,8 @@ export default {
   min-height: 0;
   display: grid;
   gap: 0;
-    padding: 6px;
+  padding: 8px;
   min-width: 0;
-  min-height: 0;
 }
 
 .scene-section {
@@ -735,9 +734,11 @@ export default {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--bg-panel);
+  position: relative;
+  background: var(--scene-background);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
 }
 
 .chart-dock-panel {
@@ -764,25 +765,25 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: var(--grip-width, 10px);
-  height: var(--grip-height, 48px);
+  width: var(--grip-width, 8px);
+  height: var(--grip-height, 44px);
   line-height: 1;
   overflow: hidden;
   border-radius: 999px;
-  background: var(--bg-elevated);
+  background: var(--neutral-10);
   color: var(--text-muted);
-  transition: background-color 0.16s ease, color 0.16s ease;
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
 }
 
 .chart-dock-resize-handle {
-  --grip-width: 48px;
-  --grip-height: 10px;
+  --grip-width: 44px;
+  --grip-height: 8px;
 }
 
 .resize-handle:is(:hover, :active, :focus-visible) .splitter-grip,
 .chart-dock-resize-handle:is(:hover, :active, :focus-visible) .splitter-grip {
-  background: var(--handle);
-  color: var(--text-primary);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .chart-dock-resize-handle.chart-dock-collapsed {
@@ -1013,10 +1014,10 @@ export default {
 }
 
 :global(.rtsp-connection-popper.el-popover) {
-  padding: 12px;
-  background: var(--bg-panel);
-  border-color: var(--border);
-  box-shadow: 0 16px 40px var(--shadow-color-35);
+  padding: 14px;
+  background: var(--bg-panel) !important;
+  border-color: var(--border-strong) !important;
+  box-shadow: var(--shadow-lg) !important;
 }
 
 .rtsp-connection-panel {
@@ -1091,7 +1092,7 @@ export default {
 }
 
 
-/* Compact workbench: restrained surfaces and one divider for panel control. */
+/* Floating glass toolbar over full-bleed 3D viewport */
 .extra-scene-tools {
   display: flex;
   align-items: center;
@@ -1103,10 +1104,19 @@ export default {
 }
 
 .scene-header {
-  min-height: 44px;
-  padding: 5px 8px;
-  gap: 6px;
-  border-bottom: 1px solid var(--border-muted);
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  z-index: 30;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  gap: 8px;
+  border-bottom: 0;
+  pointer-events: none;
+  justify-content: flex-start;
+  align-items: flex-start;
 }
 
 .scene-header h3 {
@@ -1114,24 +1124,33 @@ export default {
 }
 
 .scene-controls {
-  flex: 1;
+  flex: 0 1 auto;
+  max-width: 100%;
   flex-wrap: wrap;
   gap: 6px;
   min-width: 0;
-  padding: 0;
+  padding: 4px 6px;
+  pointer-events: auto;
+  background: var(--surface-glass);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: var(--shadow-md);
 }
 
 .scene-controls :deep(.el-button) {
-  height: 32px;
-  min-height: 32px;
-  min-width: 32px;
+  height: 30px;
+  min-height: 30px;
+  min-width: 30px;
   padding: 0 8px;
   margin-left: 0;
   border-color: transparent;
   background: transparent;
   color: var(--text-secondary);
-  border-radius: 5px;
+  border-radius: 8px;
   font-size: 12px;
+  font-weight: 500;
 }
 
 .scene-controls :deep(.el-button:hover) {
@@ -1143,19 +1162,21 @@ export default {
 .scene-controls :deep(.el-button.is-open) {
   background: var(--accent-soft);
   color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent-strong-30);
 }
 
 .scene-controls > .tool-group:first-child {
   padding: 2px;
   gap: 2px;
-  border-radius: 7px;
-  background: var(--bg-elevated);
+  border-radius: 9px;
+  background: var(--neutral-05);
+  border: 1px solid var(--border-muted);
 }
 
 .scene-controls > .tool-separator {
   height: 16px;
-  margin: 0;
-  background: var(--border-muted);
+  margin: 0 1px;
+  background: var(--border);
 }
 
 .more-tools-control {
@@ -1163,7 +1184,7 @@ export default {
 }
 
 .more-tools-btn {
-  margin-left: auto !important;
+  margin-left: 2px !important;
 }
 
 .tool-label {
@@ -1194,45 +1215,53 @@ export default {
   background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
 }
 
 .panel-navigation {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   flex: 0 0 auto;
-  gap: 18px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--border-muted);
+  gap: 3px;
+  margin: 8px 10px 6px;
+  padding: 3px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-muted);
+  border-radius: 10px;
 }
 
 .panel-navigation button {
   position: relative;
-  min-height: 38px;
-  padding: 0 2px;
-  border: 0;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
   color: var(--text-muted);
   background: transparent;
   font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.panel-navigation button:hover {
+  color: var(--text-primary);
 }
 
 .panel-navigation button:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: -3px;
-  border-radius: 4px;
+  outline-offset: -2px;
 }
 
 .panel-navigation button[aria-pressed="true"] {
-  color: var(--accent);
+  background: var(--bg-panel);
+  border-color: var(--border);
+  color: var(--text-primary);
   font-weight: 600;
-}
-
-.panel-navigation button[aria-pressed="true"]::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 -1px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--accent);
+  box-shadow: var(--shadow-sm);
 }
 
 .side-panels-container {
@@ -1257,6 +1286,7 @@ export default {
   border: 0;
   border-radius: 0;
   background: transparent;
+  box-shadow: none;
 }
 
 .side-panels-container :deep(.workbench-panel-header) {
@@ -1273,7 +1303,7 @@ export default {
 }
 
 .chart-dock-resize-handle {
-  flex-basis: 22px;
+  flex-basis: 16px;
 }
 
 .chart-dock-resize-handle.chart-dock-collapsed {
@@ -1282,6 +1312,8 @@ export default {
 
 .chart-dock-panel :deep(.workbench-panel) {
   max-height: 35dvh;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
 }
 
 @container sidebar (min-width: 620px) {
@@ -1347,6 +1379,29 @@ export default {
   .side-section {
     height: 100%;
     min-height: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .scene-controls {
+    gap: 3px;
+    padding: 3px 4px;
+  }
+
+  .scene-controls :deep(.el-button) {
+    height: 28px;
+    min-height: 28px;
+    min-width: 28px;
+    padding: 0 5px;
+    font-size: 11.5px;
+  }
+
+  .scene-controls .tool-label {
+    margin-left: 3px;
+  }
+
+  .scene-controls > .tool-separator {
+    display: none;
   }
 }
 </style>

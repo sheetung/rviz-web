@@ -284,38 +284,43 @@ export default {
 .status-item {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px;
-  border-radius: 6px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-subtle);
-  backdrop-filter: blur(10px);
-  transition: all 0.3s ease;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
 .status-item.status-good {
-  border-color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 40%, transparent);
   background: var(--success-soft);
 }
 
 .status-item.status-warning {
-  border-color: var(--warning);
+  border-color: color-mix(in srgb, var(--warning) 40%, transparent);
   background: var(--warning-soft);
 }
 
 .status-item.status-critical {
-  border-color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
   background: var(--danger-surface);
 }
 
 .status-item.status-inactive {
-  border-color: var(--text-muted);
+  border-color: var(--border-muted);
   background: var(--muted-surface);
-  opacity: 0.7;
+  opacity: 0.78;
 }
 
 .status-icon {
   flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--neutral-05);
+  display: grid;
+  place-items: center;
 }
 
 .status-content {
@@ -324,15 +329,18 @@ export default {
 }
 
 .status-label {
+  font-size: 11px;
   font-weight: 500;
-  color: var(--text-primary);
+  color: var(--text-muted);
   margin-bottom: 2px;
 }
 
 .status-value {
-  font-weight: bold;
+  font-weight: 650;
   color: var(--text-primary);
   font-size: 13px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .status-value--ellipsis {
@@ -343,8 +351,9 @@ export default {
 
 .status-extra {
   color: var(--text-secondary);
-  font-size: 10px;
-  margin-top: 1px;
+  font-size: 10.5px;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
 }
 
 .status-panel--wide {

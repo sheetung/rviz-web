@@ -79,21 +79,25 @@ if (flightVoiceSupported) {
 <style scoped>
 .flight-telemetry {
   display: flex;
+  align-items: center;
 }
 .telemetry-item {
   --tone: var(--text-secondary);
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 10px;
-  line-height: 16px;
+  gap: 6px;
+  padding: 0 11px;
+  height: 22px;
+  line-height: 1;
   border-inline-end: 1px solid var(--border);
-  color: var(--text-secondary);
-  font-size: 12px;
+  color: var(--text-muted);
+  font-size: 11.5px;
   white-space: nowrap;
 }
 .telemetry-item strong {
   color: var(--tone);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   max-width: 16ch;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -110,12 +114,14 @@ if (flightVoiceSupported) {
   }
   .telemetry-item {
     flex-direction: column;
+    justify-content: center;
+    height: auto;
     min-width: 0;
-    gap: 0;
-    font-size: 11px;
-    padding: 0 3px;
+    gap: 2px;
+    font-size: 10.5px;
+    padding: 0 4px;
   }
   .telemetry-item:last-child { border: 0; }
-  .telemetry-item strong { max-width: 100%; font-size: 12px; }
+  .telemetry-item strong { max-width: 100%; font-size: 11.5px; }
 }
 </style>

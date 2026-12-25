@@ -79,7 +79,8 @@ export function createViewport(scene, containerRef, emit) {
     directionalLight.shadow.mapSize.height = 2048
     scene.add(directionalLight)
     // Three.js的GridHelper默认在XZ平面，需要旋转到XY平面
-    gridHelper = new THREE.GridHelper(20, 20, 0x888888, 0x444444)
+    const isLight = typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light'
+    gridHelper = new THREE.GridHelper(20, 20, isLight ? 0x94a3b8 : 0x334155, isLight ? 0xcbd5e1 : 0x1e293b)
     gridHelper.position.set(0, 0, 0)  // 网格中心在原点
     gridHelper.rotateX(-Math.PI / 2)  // 旋转90度使网格在XY平面
     scene.add(gridHelper)
@@ -268,10 +269,31 @@ export function createViewport(scene, containerRef, emit) {
     controls.update()
   }
 
+  const createGridHelper = () => {
+    const isLight = typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light'
+    const grid = new THREE.GridHelper(20, 20, isLight ? 0x94a3b8 : 0x334155, isLight ? 0xcbd5e1 : 0x1e293b)
+    grid.position.set(0, 0, 0)
+    grid.rotateX(-Math.PI / 2)
+    return grid
+  }
+
+  const updateGridTheme = () => {
+    if (!gridHelper || !scene) return
+    const visible = gridHelper.visible
+    scene.remove(gridHelper)
+    gridHelper.geometry?.dispose?.()
+    if (Array.isArray(gridHelper.material)) gridHelper.material.forEach(m => m?.dispose?.())
+    else gridHelper.material?.dispose?.()
+    gridHelper = createGridHelper()
+    gridHelper.visible = visible
+    scene.add(gridHelper)
+  }
+
   const setBackgroundColor = color => {
     scene.background = color && typeof color === 'object' && 'r' in color
       ? new THREE.Color(color.r, color.g, color.b)
       : new THREE.Color(color ?? getThemeColor('--scene-background'))
+    updateGridTheme()
   }
 
   const updateRenderSettings = settings => {

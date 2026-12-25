@@ -143,21 +143,29 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 10px;
-  background: var(--bg-elevated);
+  padding: 2px 0;
+  background: transparent;
 }
 
 .goal-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 
 .goal-grid label {
   display: grid;
-  gap: 5px;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 10px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-muted);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
 }
 
 .goal-meta {
@@ -165,12 +173,12 @@ export default {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 6px 8px;
+  padding: 8px 10px;
   border: 1px solid var(--border-muted);
-  border-radius: var(--radius-sm);
-  background: var(--bg-input);
+  border-radius: 10px;
+  background: var(--bg-elevated);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .goal-meta .meta-label {
@@ -183,13 +191,14 @@ export default {
   overflow-wrap: anywhere;
   min-width: 0;
   color: var(--text-primary);
+  font-family: var(--font-mono);
   font-weight: 600;
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .goal-meta .meta-sep {
   width: 1px;
-  height: 14px;
+  height: 13px;
   background: var(--border);
   flex: 0 0 auto;
   margin: 0 2px;
@@ -197,7 +206,7 @@ export default {
 
 .goal-meta :deep(.el-input) {
   flex: 1;
-  min-width: 80px;
+  min-width: 100px;
 }
 
 .goal-actions {
@@ -219,11 +228,17 @@ export default {
 
 :deep(.el-input__inner) {
   color: var(--text-primary) !important;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
-.expected-goal-panel { padding: 4px; gap: 8px; background: transparent; }
-.goal-meta { padding: 6px; background: transparent; }
-.goal-grid { grid-template-columns: minmax(0, 1fr); }
-.goal-grid label { grid-template-columns: 24px minmax(0, 1fr); align-items: center; font-size: 12px; }
-:deep(.el-input-number__increase), :deep(.el-input-number__decrease) { width: 32px; height: 32px; }
-:deep(.el-input-number .el-input__wrapper) { padding-inline: 36px; }
+
+:deep(.el-input-number__increase),
+:deep(.el-input-number__decrease) {
+  width: 30px;
+  height: 30px;
+}
+
+:deep(.el-input-number .el-input__wrapper) {
+  padding-inline: 34px;
+}
 </style>

@@ -85,7 +85,7 @@
           <span class="summary-label">View</span>
           <span class="summary-value">{{ configSummary.viewPreset }}</span>
         </div>
-        <div class="summary-item">
+        <div class="summary-item summary-item--wide">
           <span class="summary-label">Layout</span>
           <span class="summary-value">{{ layoutSummary }}</span>
         </div>
@@ -348,40 +348,47 @@ export default {
 .settings-panel {
   height: 100%;
   overflow-y: auto;
-  padding: 12px;
-  background: var(--bg-elevated);
+  padding: 2px 0;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .settings-section {
   border: 1px solid var(--border-muted);
   background: var(--bg-elevated);
-  border-radius: var(--radius);
+  border-radius: 10px;
   padding: 12px;
-  margin-bottom: 12px;
 }
 
 .section-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .section-heading h4 {
   margin: 0;
-  font-size: 13px;
+  font-size: 12.5px;
+  font-weight: 600;
   color: var(--text-primary);
 }
 
 .section-heading span {
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--neutral-05);
+  border: 1px solid var(--border-muted);
 }
 
 .field-row {
   display: grid;
   gap: 6px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .field-row:last-child {
@@ -390,43 +397,55 @@ export default {
 
 .field-row label {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .inline-actions {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
 .config-select {
   flex: 1;
-  min-width: 160px;
+  min-width: 140px;
 }
 
 .summary-grid {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+@container sidebar (min-width: 420px) {
+  .summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .summary-item--wide {
+    grid-column: 1 / -1;
+  }
 }
 
 .summary-item {
   display: grid;
   gap: 3px;
-  padding: 8px;
+  padding: 8px 10px;
   background: var(--bg-input);
   border: 1px solid var(--border-muted);
-  border-radius: var(--radius);
+  border-radius: 8px;
+  min-width: 0;
 }
 
 .summary-label {
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 10.5px;
 }
 
 .summary-value {
   color: var(--text-primary);
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

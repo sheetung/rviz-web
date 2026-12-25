@@ -775,24 +775,32 @@ export default {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 4px 0;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 
 .tree-row {
   display: grid;
   grid-template-columns: 14px 10px 72px minmax(0, 1fr) 28px;
   align-items: center;
-  gap: 6px;
-  min-height: 28px;
-  padding: 0 6px 0 8px;
-  border-left: 3px solid transparent;
-  cursor: default;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 8px 0 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  cursor: pointer;
   font-size: 12px;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .global-row {
-  grid-template-columns: 16px 12px minmax(0, 1fr) auto;
+  grid-template-columns: 14px 10px minmax(0, 1fr) auto;
   color: var(--text-primary);
+  font-weight: 600;
+  background: var(--bg-elevated);
+  border-color: var(--border-muted);
 }
 
 .tree-row:hover {
@@ -801,27 +809,31 @@ export default {
 
 .tree-row.selected {
   background: var(--accent-soft);
-  border-left-color: var(--accent);
+  border-color: var(--accent-strong-30);
 }
 
 .tree-row.disabled {
   color: var(--text-muted);
+  opacity: 0.7;
 }
 
 .tree-caret {
-  color: var(--text-secondary);
+  color: var(--text-muted);
   font-size: 11px;
+  text-align: center;
 }
 
 .status-dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--text-muted);
+  justify-self: center;
 }
 
 .status-dot.ok {
   background: var(--success);
+  box-shadow: 0 0 0 3px var(--success-soft);
 }
 
 .status-dot.muted {
@@ -830,7 +842,7 @@ export default {
 
 .status-dot.error {
   background: var(--danger);
-  box-shadow: 0 0 0 2px var(--danger-soft);
+  box-shadow: 0 0 0 3px var(--danger-soft);
 }
 
 .display-error {
@@ -839,17 +851,23 @@ export default {
   align-items: center;
   justify-content: space-between;
   gap: 4px 8px;
-  margin: 2px 8px 6px 39px;
+  margin: 2px 6px 6px 26px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--danger-surface);
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
   color: var(--danger);
   font-size: 11px;
-  line-height: 1.35;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
 .display-error :deep(.el-button) {
   height: 22px;
-  padding: 0 4px;
+  min-height: 22px;
+  padding: 0 6px;
   background: transparent;
+  border: 0 !important;
   color: var(--accent);
   flex-shrink: 0;
 }
@@ -858,52 +876,83 @@ export default {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.global-row .tree-label {
+  font-family: var(--font-sans);
+  font-size: 12px;
 }
 
 .tree-value,
 .display-kind {
+  color: var(--text-muted);
+  font-size: 10.5px;
+}
+
+.tree-value {
+  font-family: var(--font-mono);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--neutral-05);
+  border: 1px solid var(--border-muted);
   color: var(--text-secondary);
-  font-size: 11px;
 }
 
 .display-kind {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--neutral-05);
+  text-align: center;
 }
 
 .visibility-button {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  min-height: 26px;
   padding: 0;
+  border-radius: 7px;
+  border-color: transparent !important;
+  background: transparent !important;
+  color: var(--text-secondary);
+}
+
+.visibility-button:hover {
+  background: var(--bg-active) !important;
+  color: var(--text-primary);
 }
 
 .property-row {
   display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
+  grid-template-columns: 88px minmax(0, 1fr);
   align-items: center;
   gap: 8px;
-  min-height: 30px;
-  padding: 3px 8px 3px 50px;
-  color: var(--text-primary);
-  font-size: 12px;
-  border-left: 3px solid transparent;
+  min-height: 34px;
+  padding: 4px 10px 4px 26px;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  border-radius: 7px;
 }
 
 .display-property {
   background: var(--bg-elevated);
-  border-left-color: var(--accent-soft);
+  margin-left: 10px;
+  padding-left: 16px;
+  border-left: 2px solid var(--accent-strong-30);
+  border-radius: 0 7px 7px 0;
 }
 
 .global-property {
-  background: var(--bg-elevated);
+  background: var(--neutral-05);
+  padding-left: 22px;
 }
 
-.global-toggle {
-  justify-self: start;
-  margin-right: 0;
-}
-
+.global-toggle,
 .display-toggle {
   justify-self: start;
   margin-right: 0;
@@ -913,29 +962,36 @@ export default {
   color: var(--text-muted);
 }
 
+.property-row.read-only span:last-child {
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+}
+
 .display-setting-control {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 96px;
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) 82px;
+  gap: 8px;
   align-items: center;
+  min-width: 0;
 }
 
 .display-setting-control :deep(.el-input-number) {
-  width: 96px;
+  width: 82px;
 }
 
 .cloud-legend {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
-  min-height: 24px;
+  min-height: 26px;
 }
 
 .cloud-count {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
+  gap: 6px;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -961,8 +1017,8 @@ export default {
 .palette-strip {
   flex: 1;
   height: 7px;
-  border-radius: 4px;
-  box-shadow: inset 0 0 0 1px #0001;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
 }
 
 .palette-option .palette-strip {
@@ -972,13 +1028,19 @@ export default {
 .cloud-hint {
   grid-column: 1 / -1;
   padding-bottom: 3px;
+  color: var(--text-muted);
+  font-size: 10.5px;
 }
 
 .empty-displays {
-  padding: 24px 12px;
+  padding: 28px 16px;
   color: var(--text-muted);
   font-size: 12px;
   text-align: center;
+  background: var(--neutral-05);
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  margin: 8px 4px;
 }
 
 .display-actions {
@@ -986,15 +1048,15 @@ export default {
   display: flex;
   gap: 6px;
   justify-content: flex-start;
-  padding: 6px;
-  border-top: 1px solid var(--border);
+  padding: 8px 10px;
+  border-top: 1px solid var(--border-muted);
   background: var(--bg-elevated);
 }
 
 :deep(.el-select .el-input__wrapper),
 :deep(.el-input__wrapper) {
   background-color: var(--bg-input) !important;
-  border-color: var(--scrollbar-thumb) !important;
+  border-color: var(--border) !important;
   box-shadow: none !important;
 }
 
@@ -1007,5 +1069,4 @@ export default {
   border-color: var(--border) !important;
   color: var(--text-primary);
 }
-
 </style>

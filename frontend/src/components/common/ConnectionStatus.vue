@@ -141,13 +141,21 @@ export default {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
 }
 
 .connection-trigger {
-  min-height: 30px;
-  padding-inline: 10px;
-  border-radius: var(--radius-sm);
+  min-height: 28px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.connection-trigger:hover {
+  background: var(--bg-hover) !important;
 }
 
 .connection-dot {
@@ -156,13 +164,25 @@ export default {
   margin-inline-end: 6px;
   border-radius: 50%;
   background: var(--text-muted);
+  flex: 0 0 auto;
 }
-.connection-dot.success { background: var(--success); }
-.connection-dot.warning { background: var(--warning); }
-.connection-dot.danger { background: var(--danger); }
+.connection-dot.success {
+  background: var(--success);
+  box-shadow: 0 0 0 3px var(--success-soft);
+}
+.connection-dot.warning {
+  background: var(--warning);
+  box-shadow: 0 0 0 3px var(--warning-soft);
+}
+.connection-dot.danger {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft);
+}
 
 .details-arrow {
   margin-left: 4px;
+  font-size: 11px;
+  color: var(--text-muted);
   transition: transform 0.2s ease;
 }
 
@@ -174,25 +194,27 @@ export default {
   position: absolute;
   top: calc(100% + 10px);
   right: 0;
-  width: min(760px, calc(100vw - 28px));
-  padding: 12px;
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  box-shadow: 0 16px 40px var(--shadow-color-35);
+  width: min(740px, calc(100vw - 24px));
+  padding: 14px;
+  background: var(--surface-glass-solid);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  box-shadow: var(--shadow-lg);
   z-index: 3000;
 }
 
 .status-popover-panel::before {
   content: '';
   position: absolute;
-  top: -6px;
-  right: 28px;
-  width: 10px;
-  height: 10px;
-  background: var(--bg-panel);
-  border-left: 1px solid var(--border);
-  border-top: 1px solid var(--border);
+  top: -5px;
+  right: 26px;
+  width: 9px;
+  height: 9px;
+  background: var(--surface-glass-solid);
+  border-left: 1px solid var(--border-strong);
+  border-top: 1px solid var(--border-strong);
   transform: rotate(45deg);
 }
 
@@ -201,19 +223,22 @@ export default {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-muted);
 }
 
 .status-title {
   color: var(--text-primary);
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 13.5px;
+  font-weight: 650;
 }
 
 .status-subtitle {
   max-width: 560px;
-  margin-top: 3px;
-  color: var(--text-secondary);
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
   font-size: 11px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -224,9 +249,10 @@ export default {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  margin-top: 10px;
+  margin-top: 12px;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .version-meta {
@@ -236,8 +262,9 @@ export default {
   margin-top: 8px;
   padding-top: 8px;
   color: var(--text-muted);
+  font-family: var(--font-mono);
   font-size: 11px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-muted);
 }
 
 .subscribed-topics {
@@ -249,7 +276,9 @@ export default {
 
 .topic-tag {
   max-width: 180px;
-  margin: 2px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  border-radius: 6px;
   overflow: hidden;
   text-overflow: ellipsis;
 }

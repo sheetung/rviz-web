@@ -185,7 +185,7 @@
 
       <!-- 图表容器 -->
       <div class="chart-container" ref="chartContainer">
-        <svg class="chart-svg" :width="chartSize.width" :height="chartSize.height" v-if="chartReady"
+        <svg class="chart-svg" :width="chartSize.width" :height="chartSize.height" v-if="chartReady" v-show="dataSeries.length > 0"
              @mousedown="startPan" @mousemove="handlePan" @mouseup="endPan" @mouseleave="endPan"
              @wheel="handleZoom">
           <!-- 网格线 -->
@@ -197,7 +197,8 @@
                        patternUnits="userSpaceOnUse">
                 <path :d="`M ${gridSpacing.x} 0 L 0 0 0 ${gridSpacing.y}`"
                       fill="none"
-                      stroke="var(--text-primary)"
+                      stroke="var(--border-strong)"
+                      stroke-opacity="0.45"
                       stroke-width="1"/>
               </pattern>
             </defs>
@@ -400,11 +401,9 @@ export default {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 8px;
-  background: var(--surface-glass);
-  backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--neutral-10);
-  box-shadow: 0 2px 10px var(--shadow-color-10);
+  padding: 5px 10px;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-muted);
   gap: 10px;
   overflow-x: auto;
 }
@@ -423,23 +422,23 @@ export default {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 8px;
+  padding: 4px 10px;
   overflow-x: auto;
-  background: var(--bg-elevated);
-  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border-muted);
 }
 
 .series-chip {
   flex: 0 0 auto;
   max-width: 420px;
-  height: 28px;
+  height: 26px;
   display: flex;
   align-items: center;
   gap: 5px;
-  padding-left: 8px;
-  background: var(--bg-header);
-  border: 1px solid var(--border-strong);
-  border-radius: 4px;
+  padding-left: 9px;
+  background: var(--neutral-05);
+  border: 1px solid var(--border);
+  border-radius: 999px;
   color: var(--text-primary);
   font-size: 11px;
 }
@@ -449,8 +448,8 @@ export default {
 }
 
 .series-color {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
 }
 
@@ -460,7 +459,7 @@ export default {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: 'Courier New', monospace;
+  font-family: var(--font-mono);
 }
 
 .controls-center {
@@ -469,15 +468,18 @@ export default {
 }
 
 .time-range-label {
-  color: var(--text-primary);
-  font-size: 12px;
-  margin-right: 6px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  margin-right: 4px;
 }
 
 .chart-main {
   flex: 1;
   display: flex;
   overflow: hidden;
+  min-height: 0;
+  gap: 6px;
+  padding: 6px;
 }
 
 /* 更新的侧边栏布局样式 */
@@ -492,42 +494,42 @@ export default {
   overflow: hidden;
   position: relative;
   background: var(--surface-chart);
-  backdrop-filter: blur(10px);
-  border: 1px solid var(--neutral-10);
-  border-radius: 4px;
-  margin: 4px;
-  box-shadow: 0 4px 16px var(--shadow-color-20);
+  border: 1px solid var(--border-muted);
+  border-radius: 10px;
   min-height: 0;
-  width: 100%; /* 确保宽度填满 */
-  height: 100%; /* 使用父容器的100%高度，自适应全屏 */
+  width: 100%;
+  height: 100%;
 }
 
 .chart-empty-state {
   position: absolute;
   inset: 0;
-  z-index: 5;
+  z-index: 6;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 8px;
+  padding: 16px;
   color: var(--text-secondary);
-  background: var(--surface-overlay);
+  background: var(--bg-panel);
+  text-align: center;
 }
 
 .chart-empty-state strong {
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: 13.5px;
 }
 
 .chart-empty-state span {
   font-size: 12px;
+  color: var(--text-muted);
 }
 
 .empty-chart-icon {
-  margin-bottom: 4px;
-  opacity: 0.65;
-  color: var(--text-muted);
+  margin-bottom: 2px;
+  opacity: 0.7;
+  color: var(--accent);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -536,13 +538,14 @@ export default {
 .chart-interaction-hint {
   position: absolute;
   right: 8px;
-  bottom: 5px;
+  bottom: 6px;
   z-index: 4;
-  padding: 3px 6px;
-  border-radius: 3px;
+  padding: 3px 9px;
+  border-radius: 999px;
   background: var(--surface-hint);
+  border: 1px solid var(--border-muted);
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 10.5px;
   pointer-events: none;
 }
 
@@ -551,32 +554,31 @@ export default {
 .topic-selector-panel,
 .legend-panel {
   width: 280px;
-  background: var(--surface-glass-strong);
-  backdrop-filter: blur(10px);
-  border: 1px solid var(--neutral-10);
-  border-radius: 4px;
-  margin: 4px;
-  box-shadow: 0 4px 16px var(--shadow-color-20);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 10px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  min-height: 0;
 }
 
 .panel-header {
-  height: 40px;
-  background: var(--surface-glass-solid);
-  border-bottom: 1px solid var(--neutral-10);
+  height: 36px;
+  flex: 0 0 36px;
+  background: var(--bg-header);
+  border-bottom: 1px solid var(--border-muted);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 12px;
+  padding: 0 10px;
 }
 
 .panel-header h4 {
   margin: 0;
   color: var(--text-primary);
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 12.5px;
+  font-weight: 600;
 }
 
 .panel-header-actions {
@@ -630,12 +632,15 @@ export default {
 
 .empty-state {
   text-align: center;
-  padding: 32px 20px;
+  padding: 14px 10px;
   color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
 }
 
 .empty-icon {
-  margin-bottom: 12px;
   opacity: 0.7;
   color: var(--text-muted);
   display: inline-flex;
@@ -644,27 +649,17 @@ export default {
 }
 
 .empty-state p {
-  margin: 8px 0;
-  font-size: 14px;
+  margin: 0;
+  font-size: 12.5px;
   color: var(--text-secondary);
 }
 
 .empty-hint {
-  color: var(--text-muted);
-  font-size: 12px;
-  margin-top: 16px;
+  display: none;
 }
 
 .empty-checklist {
-  text-align: left;
-  margin: 12px auto;
-  display: inline-block;
-  color: var(--text-muted);
-  font-size: 12px;
-}
-
-.empty-checklist li {
-  margin: 4px 0;
+  display: none;
 }
 
 .topic-item {

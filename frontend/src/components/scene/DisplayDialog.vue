@@ -184,7 +184,8 @@ defineExpose({ open })
 :global(.display-create-dialog) {
   --el-dialog-bg-color: var(--bg-panel);
   --el-dialog-title-font-size: 14px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
 }
 
 :global(.display-create-dialog .el-dialog__header) {
@@ -192,33 +193,35 @@ defineExpose({ open })
 }
 
 :global(.display-create-dialog .el-dialog__body) {
-  padding: 10px 12px;
+  padding: 14px 16px 10px;
   color: var(--text-primary);
 }
 
 :global(.display-create-dialog .el-dialog__footer) {
-  padding: 8px 12px 12px;
+  padding: 10px 16px 14px;
+  border-top: 1px solid var(--border-muted);
 }
 
 .topic-browser,
 .display-type-browser {
-  height: 210px;
+  height: 230px;
   overflow: auto;
   border: 1px solid var(--border);
-  background: var(--bg-app);
+  border-radius: 10px;
+  background: var(--bg-input);
 }
 
 .topic-browser-toolbar {
   position: sticky;
   top: 0;
   z-index: 1;
-  min-height: 30px;
+  min-height: 34px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-panel);
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--border-muted);
+  background: var(--bg-elevated);
   color: var(--text-secondary);
   font-size: 12px;
 }
@@ -226,17 +229,25 @@ defineExpose({ open })
 .topic-choice,
 .type-choice {
   width: 100%;
-  min-height: 34px;
+  min-height: 40px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 2px;
-  padding: 6px 8px;
+  padding: 7px 12px;
   border: 0;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--border-muted);
   background: transparent;
   color: var(--text-primary);
   text-align: left;
   cursor: pointer;
+  transition: background-color 0.14s ease;
+}
+
+.topic-choice span,
+.type-choice span {
+  font-size: 12.5px;
+  font-weight: 500;
+  font-family: var(--font-mono);
 }
 
 .topic-choice:hover,
@@ -247,19 +258,20 @@ defineExpose({ open })
 .topic-choice.active,
 .type-choice.active {
   background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .topic-choice small,
 .type-choice small {
   overflow: hidden;
-  color: var(--text-secondary);
+  color: var(--text-muted);
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .empty-topics {
-  padding: 22px 8px;
+  padding: 36px 12px;
   color: var(--text-muted);
   font-size: 12px;
   text-align: center;
@@ -269,7 +281,7 @@ defineExpose({ open })
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
-  margin-top: 10px;
+  margin-top: 12px;
 }
 
 .create-form label {

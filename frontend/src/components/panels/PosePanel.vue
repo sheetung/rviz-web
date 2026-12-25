@@ -10,26 +10,30 @@
       <span>{{ currentOdomTopic || '未选择 Odom 话题' }}</span>
     </div>
 
-    <div class="position-info compact">
-      <div class="position-labels">
-        <span>X</span>
-        <span>Y</span>
-        <span>Z</span>
+    <div class="pose-metric-grid">
+      <div class="pose-metric">
+        <span class="metric-label">X</span>
+        <strong class="metric-value">{{ positionData.x.toFixed(3) }}</strong>
       </div>
-      <div class="position-values">
-        <span>{{ positionData.x.toFixed(3) }}</span>
-        <span>{{ positionData.y.toFixed(3) }}</span>
-        <span>{{ positionData.z.toFixed(3) }}</span>
+      <div class="pose-metric">
+        <span class="metric-label">Y</span>
+        <strong class="metric-value">{{ positionData.y.toFixed(3) }}</strong>
       </div>
-      <div class="position-labels">
-        <span>ROLL</span>
-        <span>PITCH</span>
-        <span>YAW</span>
+      <div class="pose-metric">
+        <span class="metric-label">Z</span>
+        <strong class="metric-value">{{ positionData.z.toFixed(3) }}</strong>
       </div>
-      <div class="position-values">
-        <span>{{ positionData.roll.toFixed(2) }}</span>
-        <span>{{ positionData.pitch.toFixed(2) }}</span>
-        <span>{{ positionData.yaw.toFixed(2) }}</span>
+      <div class="pose-metric">
+        <span class="metric-label">ROLL</span>
+        <strong class="metric-value">{{ positionData.roll.toFixed(2) }}°</strong>
+      </div>
+      <div class="pose-metric">
+        <span class="metric-label">PITCH</span>
+        <strong class="metric-value">{{ positionData.pitch.toFixed(2) }}°</strong>
+      </div>
+      <div class="pose-metric">
+        <span class="metric-label">YAW</span>
+        <strong class="metric-value">{{ positionData.yaw.toFixed(2) }}°</strong>
       </div>
     </div>
 
@@ -258,40 +262,47 @@ export default {
 
 <style scoped>
 .position-panel {
-  padding: 8px 12px;
+  padding: 2px 0;
   font-size: 12px;
   height: 100%;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  gap: 10px;
 }
 
-.position-info {
-  flex: 1;
-  display: grid;
-  gap: 2px;
-}
-
-.position-labels,
-.position-values {
+.pose-metric-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  align-items: center;
+  gap: 8px;
 }
 
-.position-labels {
-  color: var(--text-secondary);
-  font-size: 11px;
-  letter-spacing: 0.04em;
+.pose-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-muted);
+  min-width: 0;
 }
 
-.position-values {
+.metric-label {
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+}
+
+.metric-value {
   color: var(--text-primary);
-  font-family: 'Cascadia Code', 'Fira Code', 'JetBrains Mono', 'Consolas', monospace;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .position-item,
@@ -304,11 +315,15 @@ export default {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 8px;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--neutral-05);
+  border: 1px solid var(--border-muted);
   overflow: hidden;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
 }
 
 .position-source span:last-child {

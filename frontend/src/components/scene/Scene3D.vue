@@ -466,12 +466,12 @@ export default {
 
 .tool-hint {
   position: absolute;
-  bottom: 10px;
-  right: 10px;
-  z-index: 100;
-  opacity: 0.7;
-  transition: opacity 0.3s;
-  max-width: calc(100% - 20px);
+  bottom: 12px;
+  left: 12px;
+  z-index: 25;
+  opacity: 0.9;
+  transition: opacity 0.2s ease;
+  max-width: calc(100% - 24px);
   pointer-events: none;
 }
 
@@ -480,47 +480,63 @@ export default {
 }
 
 .hint-content {
-  background: var(--surface-tooltip);
-  backdrop-filter: blur(5px);
-  color: var(--text-inverse-muted);
-  padding: 6px 10px;
-  border-radius: 4px;
-  font-family: 'Courier New', monospace;
-  font-size: 11px;
-  border: 1px solid var(--accent-strong-30);
-  display: flex;
+  background: var(--surface-glass);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  color: var(--text-secondary);
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-md);
+  display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
 .follow-frame-hint {
-  margin-top: 4px;
-  padding: 4px 8px;
+  margin-top: 6px;
+  padding: 4px 10px;
   color: var(--text-primary);
-  background: var(--surface-tooltip);
-  border-radius: 4px;
+  background: var(--surface-glass);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  border-radius: 999px;
   font-size: 11px;
   overflow-wrap: anywhere;
+  width: fit-content;
 }
 
 .hint-content strong {
-  color: var(--accent-glow);
-  font-size: 11px;
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 600;
   white-space: nowrap;
 }
 .cancel-navigation {
   pointer-events: auto;
-  min-height: 44px;
+  min-height: 32px;
   margin-top: 6px;
   padding: 0 12px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--bg-panel);
+  border-radius: 999px;
+  background: var(--surface-glass-strong);
+  backdrop-filter: blur(12px);
   color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+.cancel-navigation:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 @media (pointer: coarse) {
-  .hint-content { font-family: inherit; font-size: 13px; }
+  .hint-content { font-size: 12px; }
+  .cancel-navigation { min-height: 40px; }
 }
 </style>
