@@ -24,6 +24,7 @@ class Ros1Publisher final : public RosPublisher {
     if (type_ == "geometry_msgs/msg/PoseStamped") publisher_ = node.advertise<geometry_msgs::PoseStamped>(topic, 1, false);
     else if (type_ == "geometry_msgs/msg/PoseWithCovarianceStamped") publisher_ = node.advertise<geometry_msgs::PoseWithCovarianceStamped>(topic, 1, false);
     else publisher_ = node.advertise<geometry_msgs::Twist>(topic, 1, false);
+    if (!publisher_) throw std::runtime_error("ROS publisher registration failed");
   }
   size_t subscribers() const override { return publisher_.getNumSubscribers(); }
   void publish(const Json::Value& source) override {
@@ -51,6 +52,9 @@ class Ros1Adapter final : public RosAdapter {
   Ros1Adapter() {
     ros::M_string remappings;
     ros::init(remappings, "rvizweb_v2", ros::init_options::NoSigintHandler);
+    // roscpp otherwise retries Master registrations and topic discovery
+    // indefinitely on the same thread that serves every WebSocket client.
+    ros::master::setRetryTimeout(ros::WallDuration(0.5));
     if (!ros::master::check()) throw std::runtime_error("ROS Master unavailable; start roscore and check ROS_MASTER_URI");
     node_ = std::make_unique<ros::NodeHandle>();
     spinner_ = std::make_unique<ros::AsyncSpinner>(1);
@@ -60,10 +64,10 @@ class Ros1Adapter final : public RosAdapter {
   }
   ~Ros1Adapter() override { stop(); }
   std::string middleware() const override { return "ros1"; }
-  bool ready() const override { return ros::ok(); }
+  bool ready() const override { return ros::ok() && ros::master::check(); }
   Json::Value topics() override {
     ros::master::V_TopicInfo topics;
-    if (!ros::master::getTopics(topics)) throw std::runtime_error("ROS Master unavailable");
+    if (!ready() || !ros::master::getTopics(topics)) throw std::runtime_error("ROS Master unavailable");
     Json::Value list(Json::arrayValue);
     for (const auto& item : topics) {
       auto type = item.datatype;
@@ -86,26 +90,30 @@ class Ros1Adapter final : public RosAdapter {
                                   const std::string& reliability, const std::string& durability, Sink sink) override {
     if (durability == "transient_local") throw std::invalid_argument("ROS1 uses publisher latching, not DDS durability");
     if (reliability != "auto" && reliability != "best_effort") throw std::invalid_argument("ROS1 does not expose DDS reliability");
+    if (!ready()) throw std::runtime_error("ROS Master unavailable");
     if (topic == "/tf_static" && type == "tf2_msgs/msg/TFMessage") return static_stream_->attach(std::move(sink));
     if (type == "sensor_msgs/msg/PointCloud2") {
       auto encoder = std::make_shared<PointEncoder>();
-      auto sub = node_->subscribe<sensor_msgs::PointCloud2>(topic, 1,
+      // The shared ROS subscription must absorb the same bursts as the
+      // incremental WebSocket FIFO, before encoding and client fan-out.
+      auto sub = node_->subscribe<sensor_msgs::PointCloud2>(topic, cloud_burst_depth,
         [sink, topic, encoder](const sensor_msgs::PointCloud2::ConstPtr& m) {
           sink(converted(topic, [&] { return encoder->encode(*m, topic, stamp(m->header.stamp.sec, m->header.stamp.nsec)); }));
-        });
-      return std::make_shared<ros::Subscriber>(std::move(sub));
+        }, ros::VoidConstPtr(), ros::TransportHints().tcpNoDelay());
+      return checked_subscription(std::move(sub));
     }
     if (type == "nav_msgs/msg/Odometry") {
       auto sub = node_->subscribe<nav_msgs::Odometry>(topic, 1,
         [sink, topic](const nav_msgs::Odometry::ConstPtr& m) {
           sink(converted(topic, [&] { return odometry(*m, topic, stamp(m->header.stamp.sec, m->header.stamp.nsec)); }));
-        });
-      return std::make_shared<ros::Subscriber>(std::move(sub));
+        }, ros::VoidConstPtr(), ros::TransportHints().tcpNoDelay());
+      return checked_subscription(std::move(sub));
     }
     return generic(topic, type, std::move(sink));
   }
   std::shared_ptr<RosPublisher> advertise(const std::string& topic, const std::string& type) override {
     if (!publish_type(type)) throw std::invalid_argument("Unsupported publish type");
+    if (!ready()) throw std::runtime_error("ROS Master unavailable");
     return std::make_shared<Ros1Publisher>(*node_, topic, type);
   }
   void stop() override {
@@ -113,6 +121,10 @@ class Ros1Adapter final : public RosAdapter {
     if (ros::ok()) ros::shutdown();
   }
  private:
+  static std::shared_ptr<void> checked_subscription(ros::Subscriber sub) {
+    if (!sub) throw std::runtime_error("ROS subscription registration failed");
+    return std::make_shared<ros::Subscriber>(std::move(sub));
+  }
   std::shared_ptr<void> generic(const std::string& topic, std::string type, Sink sink) {
     auto encoder = std::make_shared<DisplayEncoder>(topic, type);
     type.erase(type.find("/msg"), 4);
@@ -135,8 +147,8 @@ class Ros1Adapter final : public RosAdapter {
           }
           return encoder->encode(decoder->decode(bytes));
         }));
-      });
-    return std::make_shared<ros::Subscriber>(std::move(sub));
+      }, ros::VoidConstPtr(), ros::TransportHints().tcpNoDelay());
+    return checked_subscription(std::move(sub));
   }
   std::shared_ptr<ReplayStream> static_stream_ = std::make_shared<ReplayStream>();
   std::unique_ptr<ros::NodeHandle> node_;

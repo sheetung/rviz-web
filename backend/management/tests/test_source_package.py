@@ -19,8 +19,8 @@ def test_bundle_excludes_runtime_secrets_and_records_exact_sources(tmp_path):
         "config/ros1.env": "ROS_SETUP_PATHS=/opt/ros/noetic/setup.bash",
         "config/ros2.env": "ROS_SETUP_PATHS=/opt/ros/humble/setup.bash",
         "config/local.env": "SECRET=private",
-        "rvizweb_configs/default.rvizweb": "{}",
-        "rvizweb_configs/private.rvizweb": "credentials",
+        "workspaces/default.cloudtrace": "{}",
+        "workspaces/private.cloudtrace": "credentials",
         "frontend/src/App.vue": "<template/>",
         "frontend/src/.env": "secret",
         "backend/management/.venv/token": "secret",
@@ -35,11 +35,11 @@ def test_bundle_excludes_runtime_secrets_and_records_exact_sources(tmp_path):
     archive = module.package(source, tmp_path / "out", "2.0.0-dev.4")
     with tarfile.open(archive) as tar:
         names = tar.getnames()
-        prefix = "rvizweb-2.0.0-dev.4-source/"
+        prefix = "cloudtrace-2.0.0-dev.4-source/"
         assert prefix + "frontend/src/App.vue" in names
         assert prefix + "config/ros1.env" in names
         assert prefix + "config/ros2.env" in names
-        for suffix in (".env", "config/local.env", "rvizweb_configs/private.rvizweb", "Dockerfile", "backend/management/.venv/token"):
+        for suffix in (".env", "config/local.env", "workspaces/private.cloudtrace", "Dockerfile", "backend/management/.venv/token"):
             assert prefix + suffix not in names
         manifest = json.load(tar.extractfile(prefix + "MANIFEST.json"))
         for name, digest in manifest["files"].items():
@@ -65,6 +65,9 @@ def test_release_has_all_flight_audio_and_ros_test_interfaces():
     paths = set(module.source_files(ROOT))
     for name in ("config/ros1.env", "config/ros2.env", "scripts/environment.sh", "frontend/server/access.js"):
         assert Path(name) in paths
+    assert Path("frontend/public/cloudtrace.svg") in paths
+    assert Path("frontend/src/config/brand.js") in paths
+    assert Path("readme/README.en.md") in paths
     audio = set(Path("frontend/public/flight-audio").joinpath(name) for name in (
         "armed.wav", "disarmed.wav", "low-battery.wav", "mode-14.wav",
     ))
@@ -83,7 +86,7 @@ def test_windows_source_archive_has_runnable_linux_scripts(tmp_path):
     (root / "config/ros2.env").write_bytes(b"ROS_DOMAIN_ID=0\r\n")
     archive = module.package(root, tmp_path / "out", "1.0.0")
     with tarfile.open(archive) as tar:
-        prefix = "rvizweb-1.0.0-source/"
+        prefix = "cloudtrace-1.0.0-source/"
         assert tar.extractfile(prefix + "start.sh").read() == b"#!/bin/bash\ntrue\n"
         assert tar.getmember(prefix + "start.sh").mode == 0o755
         assert tar.extractfile(prefix + ".node-version").read() == b"22.0.0\n"

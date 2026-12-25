@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 import { webAccess } from './server/access.js'
+import { bindWebSocketLifetime } from './server/websocket.js'
 import vue from '@vitejs/plugin-vue'
 import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
@@ -21,7 +22,7 @@ const web = {
   proxy: {
     '/health': { target: management },
     '/api/v2/ros': { target: native },
-    '/ws/v2/ros': { target: native, ws: true },
+    '/ws/v2/ros': { target: native, ws: true, configure: bindWebSocketLifetime },
     '/api': { target: management }
   }
 }
@@ -30,7 +31,7 @@ export default defineConfig({
   envDir: false,
   define: {
     'import.meta.env.VITE_FRONTEND_VERSION': JSON.stringify(frontendVersion),
-    'import.meta.env.VITE_RVIZWEB_CONFIG': JSON.stringify(process.env.RVIZWEB_CONFIG || 'default.rvizweb')
+    'import.meta.env.VITE_DEFAULT_WORKSPACE': JSON.stringify(process.env.DEFAULT_WORKSPACE || 'default.cloudtrace')
   },
   plugins: [
     webAccess(access),

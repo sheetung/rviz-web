@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-import json
 import os
 import re
 import shutil
 import tempfile
 import threading
-from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
@@ -20,10 +18,10 @@ from ...core.config import get_settings
 router = APIRouter()
 
 PROJECT_ROOT = Path(__file__).resolve().parents[5]
-CONFIG_DIR = PROJECT_ROOT / "rvizweb_configs"
+CONFIG_DIR = PROJECT_ROOT / "workspaces"
 BACKUP_DIR = CONFIG_DIR / "backups"
-CONFIG_SUFFIX = ".rvizweb"
-SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
+CONFIG_SUFFIX = ".cloudtrace"
+SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*" + re.escape(CONFIG_SUFFIX))
 _storage_lock = threading.Lock()
 
 
@@ -53,8 +51,6 @@ class SceneConfig(StrictConfigModel):
 
 
 class DisplayConfig(StrictConfigModel):
-    model_config = ConfigDict(extra="allow")
-
     name: str = Field(min_length=1, max_length=512)
     messageType: str = Field(min_length=1, max_length=256)
     visible: bool = True
@@ -114,28 +110,7 @@ class GoalConfig(StrictConfigModel):
     z: float = 0
 
 
-class LaserConfig(StrictConfigModel):
-    laserType: Literal["2d", "3d"] = "3d"
-    laserScanTopic: str = Field(default="", max_length=512)
-    pointCloudTopic: str = Field(default="", max_length=512)
-    showLaserPoints: bool = True
-    showLaserLines: bool = True
-    showIntensity: bool = False
-    laserPointSize: float = Field(default=0.15, gt=0, le=10)
-    pointSize: float = Field(default=0.03, gt=0, le=10)
-    pointOpacity: float = Field(default=0.8, ge=0, le=1)
-
-
-class MapConfig(StrictConfigModel):
-    mapTopic: str = Field(default="", max_length=512)
-    showMap: bool = True
-    showMapGrid: bool = False
-    showMapOrigin: bool = True
-    mapOpacity: float = Field(default=0.8, ge=0, le=1)
-
-
 class FrontendConfig(StrictConfigModel):
-
     fixedFrame: str = Field(default="map", min_length=1, max_length=256)
     followFrame: str = Field(default="", max_length=256)
     scene: SceneConfig = Field(default_factory=SceneConfig)
@@ -145,26 +120,19 @@ class FrontendConfig(StrictConfigModel):
     video: VideoConfig = Field(default_factory=VideoConfig)
     goal: GoalConfig = Field(default_factory=GoalConfig)
     position: PositionConfig = Field(default_factory=PositionConfig)
-    laser: LaserConfig = Field(default_factory=LaserConfig)
-    map: MapConfig = Field(default_factory=MapConfig)
-    extensions: Dict[str, Any] = Field(default_factory=dict)
 
 
-class ConfigPayload(BaseModel):
-    name: str = Field(default="default.rvizweb")
+class ConfigPayload(StrictConfigModel):
     config: FrontendConfig
 
 
-class StoredConfig(BaseModel):
-    name: str
+class StoredConfig(ConfigPayload):
     version: Literal[1]
-    config: FrontendConfig
 
 
 class ConfigResponse(StoredConfig):
+    name: str
     modified_at: datetime
-    repaired: bool = False
-    repairs: List[str] = Field(default_factory=list)
 
 
 class ConfigSaveResult(BaseModel):
@@ -173,182 +141,33 @@ class ConfigSaveResult(BaseModel):
     modified_at: datetime
 
 
-def _normalize_name(name: str) -> str:
-    settings = get_settings()
-    value = (name or "default.rvizweb").strip()
-    if value.endswith(".rviz"):
-        value = value[:-5]
-    if not value.endswith(CONFIG_SUFFIX):
-        value = f"{value}{CONFIG_SUFFIX}"
-    if len(value) > settings.config_name_max_length:
-        raise HTTPException(status_code=400, detail="配置文件名过长")
-    if not SAFE_NAME.fullmatch(value):
-        raise HTTPException(
-            status_code=400, detail="配置文件名只能包含字母、数字、点、横线和下划线"
-        )
-    return value
+def _valid_filename(name: str) -> bool:
+    return len(name) <= get_settings().config_name_max_length and SAFE_NAME.fullmatch(name) is not None
 
 
 def _config_path(name: str) -> Path:
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    path = CONFIG_DIR / _normalize_name(name)
-    if path.parent.resolve() != CONFIG_DIR.resolve():
-        raise HTTPException(status_code=400, detail="配置文件路径越界")
-    if path.is_symlink():
-        raise HTTPException(status_code=400, detail="配置文件不能是符号链接")
+    if not _valid_filename(name):
+        raise HTTPException(status_code=400, detail="工作区文件名无效，必须使用 .cloudtrace 后缀")
+    path = CONFIG_DIR / name
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise HTTPException(status_code=400, detail="工作区必须是普通文件")
     return path
 
 
-_CONFIG_ALIASES = {
-    "fixed_frame": "fixedFrame",
-    "follow_frame": "followFrame",
-}
-_SECTION_ALIASES = {
-    "scene": {
-        "show_grid": "showGrid",
-        "show_axes": "showAxes",
-        "view_preset": "viewPreset",
-    },
-    "layout": {
-        "scene_width": "sceneWidth",
-        "panel_heights": "panelHeights",
-        "collapsed_panels": "collapsedPanels",
-    },
-    "video": {"source_url": "sourceUrl"},
-    "position": {
-        "odom_topic": "odomTopic",
-        "show_robot_model": "showRobotModel",
-        "show_trajectory": "showTrajectory",
-        "trajectory_length": "trajectoryLength",
-    },
-    "laser": {
-        "laser_type": "laserType",
-        "laser_scan_topic": "laserScanTopic",
-        "point_cloud_topic": "pointCloudTopic",
-        "show_laser_points": "showLaserPoints",
-        "show_laser_lines": "showLaserLines",
-        "show_intensity": "showIntensity",
-        "laser_point_size": "laserPointSize",
-        "point_size": "pointSize",
-        "point_opacity": "pointOpacity",
-    },
-    "map": {
-        "map_topic": "mapTopic",
-        "show_map": "showMap",
-        "show_map_grid": "showMapGrid",
-        "show_map_origin": "showMapOrigin",
-        "map_opacity": "mapOpacity",
-    },
-}
-
-
-def _rename_aliases(
-    values: Dict[str, Any], aliases: Dict[str, str], prefix: str, repairs: List[str]
-) -> None:
-    for legacy_name, current_name in aliases.items():
-        if legacy_name not in values:
-            continue
-        if current_name not in values:
-            values[current_name] = values[legacy_name]
-        values.pop(legacy_name, None)
-        repairs.append(f"{prefix}{legacy_name}->{current_name}")
-
-
-def _repair_stored_document(
-    raw_document: Any, expected_name: str
-) -> tuple[Dict[str, Any], List[str]]:
-    if not isinstance(raw_document, dict):
-        raise ValueError("配置文件根节点必须是对象")
-
-    repairs: List[str] = []
-    document = deepcopy(raw_document)
-    if not isinstance(document.get("config"), dict):
-        if "fixedFrame" in document or "fixed_frame" in document:
-            document = {"name": expected_name, "version": 1, "config": document}
-            repairs.append("document:wrapped")
-        else:
-            return document, repairs
-
-    if document.get("name") != expected_name:
-        document["name"] = expected_name
-        repairs.append("document.name")
-    if "version" not in document:
-        document["version"] = 1
-        repairs.append("document.version")
-    elif document["version"] == "1":
-        document["version"] = 1
-        repairs.append("document.version:string->integer")
-
-    config = document["config"]
-    _rename_aliases(config, _CONFIG_ALIASES, "config.", repairs)
-    for section_name, aliases in _SECTION_ALIASES.items():
-        section = config.get(section_name)
-        if isinstance(section, dict):
-            _rename_aliases(section, aliases, f"config.{section_name}.", repairs)
-
-    displays = config.get("displays")
-    if isinstance(displays, list):
-        for index, display in enumerate(displays):
-            if isinstance(display, dict):
-                _rename_aliases(
-                    display,
-                    {"message_type": "messageType"},
-                    f"config.displays[{index}].",
-                    repairs,
-                )
-
-    layout = config.get("layout")
-    if isinstance(layout, dict):
-        for mapping_name in ("panelHeights", "collapsedPanels"):
-            mapping = layout.get(mapping_name)
-            if isinstance(mapping, dict) and "controller" in mapping:
-                mapping.pop("controller", None)
-                repairs.append(f"config.layout.{mapping_name}.controller")
-
-    known_fields = set(FrontendConfig.model_fields)
-    unknown_fields = sorted(set(config) - known_fields)
-    if unknown_fields:
-        extensions = config.get("extensions")
-        if not isinstance(extensions, dict):
-            extensions = {}
-            config["extensions"] = extensions
-        legacy = extensions.setdefault("legacy", {})
-        if not isinstance(legacy, dict):
-            legacy = {"previous": legacy}
-            extensions["legacy"] = legacy
-        for field_name in unknown_fields:
-            legacy[field_name] = config.pop(field_name)
-            repairs.append(f"config.{field_name}->extensions.legacy")
-
-    return document, repairs
-
-
-def _read_validated_with_repairs(path: Path) -> tuple[StoredConfig, List[str]]:
-    settings = get_settings()
-    try:
-        if path.stat().st_size > settings.config_max_bytes:
-            raise HTTPException(status_code=413, detail="配置文件超过大小限制")
-        content = path.read_text(encoding="utf-8")
-    except HTTPException:
-        raise
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="配置文件不存在") from exc
-    except OSError as exc:
-        raise HTTPException(status_code=500, detail="读取配置失败") from exc
-    try:
-        raw_document = json.loads(content)
-        repaired_document, repairs = _repair_stored_document(raw_document, path.name)
-        return StoredConfig.model_validate(repaired_document), repairs
-    except (ValidationError, ValueError, json.JSONDecodeError) as exc:
-        raise HTTPException(
-            status_code=422,
-            detail=f"配置文件格式无效: {exc}",
-        ) from exc
-
-
 def _read_validated(path: Path) -> StoredConfig:
-    stored, _ = _read_validated_with_repairs(path)
-    return stored
+    try:
+        limit = get_settings().config_max_bytes
+        with path.open("rb") as stream:
+            content = stream.read(limit + 1)
+        if len(content) > limit:
+            raise HTTPException(status_code=413, detail="工作区超过大小限制")
+        return StoredConfig.model_validate_json(content)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="工作区不存在") from exc
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail="读取工作区失败") from exc
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail="工作区格式无效，请检查版本和字段") from exc
 
 
 def _write_atomic(path: Path, encoded: bytes) -> None:
@@ -410,11 +229,10 @@ def _create_backup(path: Path) -> None:
 @router.get("/configs", response_model=List[str])
 def list_configs() -> List[str]:
     with _storage_lock:
-        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
         return sorted(
             path.name
             for path in CONFIG_DIR.glob(f"*{CONFIG_SUFFIX}")
-            if path.is_file() and not path.is_symlink()
+            if _valid_filename(path.name) and not path.is_symlink() and path.is_file()
         )
 
 
@@ -422,17 +240,9 @@ def list_configs() -> List[str]:
 def get_config(name: str) -> ConfigResponse:
     with _storage_lock:
         path = _config_path(name)
-        if not path.exists():
-            raise HTTPException(status_code=404, detail="配置文件不存在")
-        stored, repairs = _read_validated_with_repairs(path)
-        if repairs:
-            _create_backup(path)
-            _write_atomic(path, stored.model_dump_json(indent=2).encode("utf-8"))
+        stored = _read_validated(path)
         return ConfigResponse(
-            **stored.model_dump(),
-            modified_at=_modified_at(path),
-            repaired=bool(repairs),
-            repairs=repairs,
+            name=path.name, version=stored.version, config=stored.config, modified_at=_modified_at(path)
         )
 
 
@@ -443,19 +253,12 @@ def get_config(name: str) -> ConfigResponse:
 def save_config(name: str, payload: ConfigPayload) -> ConfigSaveResult:
     with _storage_lock:
         path = _config_path(name)
-        raw_document, _ = _repair_stored_document(
-            {
-                "name": path.name,
-                "version": 1,
-                "config": payload.config.model_dump(),
-            },
-            path.name,
-        )
-        document = StoredConfig.model_validate(raw_document)
-        encoded = document.model_dump_json(indent=2).encode("utf-8")
+        document = StoredConfig(version=1, config=payload.config)
+        encoded = document.model_dump_json(indent=2, exclude_defaults=True).encode("utf-8")
         if len(encoded) > get_settings().config_max_bytes:
             raise HTTPException(status_code=413, detail="配置内容超过大小限制")
 
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
         if path.exists():
             _create_backup(path)
 
@@ -475,6 +278,8 @@ def delete_config(name: str) -> Dict[str, str]:
         path = _config_path(name)
         if not path.exists():
             raise HTTPException(status_code=404, detail="配置文件不存在")
+        if name == os.environ.get("DEFAULT_WORKSPACE", "default.cloudtrace"):
+            raise HTTPException(status_code=409, detail="不能删除启动工作区，请先修改 DEFAULT_WORKSPACE")
         _create_backup(path)
         path.unlink()
         return {"name": path.name, "status": "deleted"}

@@ -90,7 +90,9 @@ def test_no_choice_never_guesses_or_starts_installation(project, args):
 @pytest.mark.parametrize("entry", [
     "ROS_VERSION=1", "ROS_WS_URL=/ws/ros1", "PATH=/tmp", "WEB_ACCESS=public",
     "WEB_PORT=8000", "WEB_PORT=8082", "WEB_PORT=0", "WEB_PORT=70000",
-    "WEB_PORT=3000\nWEB_PORT=3100", "RVIZWEB_CONFIG=../test.rvizweb", 'WEB_ACCESS="lan',
+    "WEB_PORT=3000\nWEB_PORT=3100", "DEFAULT_WORKSPACE=../test.cloudtrace", 'WEB_ACCESS="lan',
+    "DEFAULT_WORKSPACE=old.rvizweb", "DEFAULT_WORKSPACE=.cloudtrace", "DEFAULT_WORKSPACE=test",
+    "DEFAULT_WORKSPACE=x.cloudtrace.cloudtrace", "DEFAULT_WORKSPACE=" + "x" * 86 + ".cloudtrace",
     "ROS_DOMAIN_ID=-1", "ROS_DOMAIN_ID=", "ROS_LOCALHOST_ONLY=yes",
     "ROS_DOMAIN_ID=0\nROS_MASTER_URI=http://localhost:11311",
     "ROS_IP=127.0.0.1\nROS_LOCALHOST_ONLY=1",

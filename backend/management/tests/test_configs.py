@@ -9,14 +9,13 @@ from app.api.v1 import configs
 
 def _payload(fixed_frame: str = "map") -> configs.ConfigPayload:
     return configs.ConfigPayload(
-        name="test.rvizweb",
         config=configs.FrontendConfig(fixedFrame=fixed_frame, displays=[]),
     )
 
 
 @pytest.fixture
 def config_storage(tmp_path, monkeypatch):
-    config_dir = tmp_path / "rvizweb_configs"
+    config_dir = tmp_path / "workspaces"
     backup_dir = config_dir / "backups"
     settings = SimpleNamespace(
         config_max_bytes=1_048_576,
@@ -24,6 +23,7 @@ def config_storage(tmp_path, monkeypatch):
         config_backup_max_files=50,
         config_backup_max_bytes=52_428_800,
     )
+    monkeypatch.setenv("DEFAULT_WORKSPACE", "default.cloudtrace")
     monkeypatch.setattr(configs, "CONFIG_DIR", config_dir)
     monkeypatch.setattr(configs, "BACKUP_DIR", backup_dir)
     monkeypatch.setattr(configs, "get_settings", lambda: settings)
@@ -43,48 +43,52 @@ def test_save_uses_atomic_replace_and_leaves_no_temp_file(
 
     monkeypatch.setattr(configs.os, "replace", tracked_replace)
 
-    result = configs.save_config("flight", _payload())
+    result = configs.save_config("flight.cloudtrace", _payload())
 
-    saved = configs._read_validated(config_dir / "flight.rvizweb")
-    assert result.name == "flight.rvizweb"
+    saved = configs._read_validated(config_dir / "flight.cloudtrace")
+    assert result.name == "flight.cloudtrace"
     assert result.status == "saved"
     assert result.modified_at.tzinfo is not None
     assert saved.config.fixedFrame == "map"
     assert len(replacements) == 1
-    assert replacements[0][1] == config_dir / "flight.rvizweb"
-    assert not list(config_dir.glob(".flight.rvizweb.*"))
+    assert replacements[0][1] == config_dir / "flight.cloudtrace"
+    assert not list(config_dir.glob(".flight.cloudtrace.*"))
 
 
 def test_get_config_returns_file_modification_time(config_storage):
-    configs.save_config("flight", _payload())
+    configs.save_config("flight.cloudtrace", _payload())
 
-    result = configs.get_config("flight")
+    result = configs.get_config("flight.cloudtrace")
 
-    assert result.name == "flight.rvizweb"
+    assert result.name == "flight.cloudtrace"
     assert result.modified_at.tzinfo is not None
     assert result.modified_at == configs._modified_at(
-        config_storage[0] / "flight.rvizweb"
+        config_storage[0] / "flight.cloudtrace"
     )
 
 
 def test_overwrite_and_delete_create_backups(config_storage):
     config_dir, backup_dir, _ = config_storage
 
-    configs.save_config("flight", _payload("map"))
-    configs.save_config("flight", _payload("odom"))
+    configs.save_config("flight.cloudtrace", _payload("map"))
+    configs.save_config("flight.cloudtrace", _payload("odom"))
 
-    overwrite_backups = list(backup_dir.glob("flight.*.rvizweb.bak"))
+    overwrite_backups = list(backup_dir.glob("flight.*.cloudtrace.bak"))
     assert len(overwrite_backups) == 1
     assert configs._read_validated(overwrite_backups[0]).config.fixedFrame == "map"
 
-    result = configs.delete_config("flight")
+    result = configs.delete_config("flight.cloudtrace")
 
-    assert result == {"name": "flight.rvizweb", "status": "deleted"}
-    assert not (config_dir / "flight.rvizweb").exists()
-    assert len(list(backup_dir.glob("flight.*.rvizweb.bak"))) == 2
+    assert result == {"name": "flight.cloudtrace", "status": "deleted"}
+    assert not (config_dir / "flight.cloudtrace").exists()
+    assert len(list(backup_dir.glob("flight.*.cloudtrace.bak"))) == 2
 
 
-@pytest.mark.parametrize("name", ["../escape", "/absolute", "bad name", "link/child"])
+@pytest.mark.parametrize("name", [
+    "../escape.cloudtrace", "/absolute.cloudtrace", "bad name.cloudtrace", "link/child.cloudtrace",
+    "route", "route.rviz", "route.rvizweb", "route.json", ".cloudtrace",
+    "route.cloudtrace.cloudtrace", "a" * 86 + ".cloudtrace",
+])
 def test_invalid_config_names_are_rejected(config_storage, name):
     with pytest.raises(HTTPException) as error:
         configs._config_path(name)
@@ -94,12 +98,12 @@ def test_invalid_config_names_are_rejected(config_storage, name):
 def test_symlink_config_is_rejected(config_storage):
     config_dir, _, _ = config_storage
     config_dir.mkdir(parents=True)
-    target = config_dir / "target.rvizweb"
+    target = config_dir / "target.cloudtrace"
     target.write_text("{}", encoding="utf-8")
-    (config_dir / "link.rvizweb").symlink_to(target)
+    (config_dir / "link.cloudtrace").symlink_to(target)
 
     with pytest.raises(HTTPException) as error:
-        configs._config_path("link")
+        configs._config_path("link.cloudtrace")
     assert error.value.status_code == 400
 
 
@@ -107,20 +111,19 @@ def test_symlink_config_is_rejected(config_storage):
 def test_theme_and_collapsed_panels_round_trip(config_storage, chart_collapsed):
     config_dir, _, _ = config_storage
     payload = configs.ConfigPayload(
-        name="light.rvizweb",
         config=configs.FrontendConfig(
             fixedFrame="map",
             displays=[],
             layout=configs.LayoutConfig(
                 sceneWidth=64,
-                collapsedPanels={"settings": False, "controller": True, "chart": chart_collapsed},
+                collapsedPanels={"settings": False, "chart": chart_collapsed},
             ),
             appearance=configs.AppearanceConfig(theme="light"),
         ),
     )
 
-    configs.save_config("light", payload)
-    saved = configs._read_validated(config_dir / "light.rvizweb")
+    configs.save_config("light.cloudtrace", payload)
+    saved = configs._read_validated(config_dir / "light.cloudtrace")
 
     assert saved.config.appearance.theme == "light"
     assert saved.config.layout.sceneWidth == 64
@@ -130,7 +133,6 @@ def test_theme_and_collapsed_panels_round_trip(config_storage, chart_collapsed):
 def test_rtsp_video_settings_round_trip(config_storage):
     config_dir, _, _ = config_storage
     payload = configs.ConfigPayload(
-        name="camera.rvizweb",
         config=configs.FrontendConfig(
             fixedFrame="map",
             displays=[],
@@ -147,8 +149,8 @@ def test_rtsp_video_settings_round_trip(config_storage):
         ),
     )
 
-    configs.save_config("camera", payload)
-    saved = configs._read_validated(config_dir / "camera.rvizweb")
+    configs.save_config("camera.cloudtrace", payload)
+    saved = configs._read_validated(config_dir / "camera.cloudtrace")
 
     assert saved.config.video.sourceUrl == "rtsp://192.168.1.66:8554/1"
     assert saved.config.video.visible is True
@@ -171,74 +173,84 @@ def test_unknown_top_level_config_fields_are_rejected(config_storage):
         )
 
 
-def test_get_config_repairs_legacy_fields_and_preserves_unknown_data(
-    config_storage,
-):
-    config_dir, backup_dir, _ = config_storage
-    config_dir.mkdir(parents=True)
-    path = config_dir / "legacy.rvizweb"
-    path.write_text(
-        json.dumps(
-            {
-                "name": "old-name.rvizweb",
-                "version": 1,
-                "config": {
-                    "fixed_frame": "odom",
-                    "position": {
-                        "odom_topic": "/robot/odom",
-                        "show_robot_model": True,
-                        "show_trajectory": False,
-                        "trajectory_length": 42,
-                    },
-                    "layout": {
-                        "panel_heights": {"gps": 240, "controller": 520},
-                        "collapsed_panels": {
-                            "settings": False,
-                            "controller": True,
-                        },
-                    },
-                    "displays": [
-                        {
-                            "name": "/robot/odom",
-                            "message_type": "nav_msgs/msg/Odometry",
-                        }
-                    ],
-                    "legacyWidget": {"enabled": True},
-                },
-            }
-        ),
-        encoding="utf-8",
-    )
+def test_file_is_portable_and_only_nondefault_settings_are_written(config_storage):
+    directory, backups, _ = config_storage
+    configs.save_config("flight.cloudtrace", _payload("world"))
+    path = directory / "flight.cloudtrace"
+    assert json.loads(path.read_bytes()) == {"version": 1, "config": {"fixedFrame": "world"}}
+    renamed = path.rename(directory / "route_2.cloudtrace")
+    before = renamed.stat().st_mtime_ns
+    result = configs.get_config(renamed.name)
+    assert result.name == renamed.name
+    assert result.config.fixedFrame == "world"
+    assert result.config.displays == []
+    assert renamed.stat().st_mtime_ns == before
+    assert not backups.exists()
 
-    result = configs.get_config("legacy")
 
-    assert result.repaired is True
-    assert result.name == "legacy.rvizweb"
-    assert result.config.fixedFrame == "odom"
-    assert result.config.position.odomTopic == "/robot/odom"
-    assert result.config.position.showRobotModel is True
-    assert result.config.position.showTrajectory is False
-    assert result.config.position.trajectoryLength == 42
-    assert result.config.displays[0].messageType == "nav_msgs/msg/Odometry"
-    assert result.config.layout.panelHeights == {"gps": 240}
-    assert result.config.layout.collapsedPanels == {"settings": False}
-    assert result.config.extensions["legacy"]["legacyWidget"] == {"enabled": True}
-    assert len(list(backup_dir.glob("legacy.*.rvizweb.bak"))) == 1
+@pytest.mark.parametrize("doc", [
+    {"fixedFrame": "map"},
+    {"version": 1, "config": {"fixed_frame": "map"}},
+    {"version": 1, "config": {"laser": {}}},
+    {"version": 1, "config": {"map": {}}},
+    {"version": 1, "config": {"unexpected": {}}},
+    {"version": 1, "config": {}, "name": "old.rvizweb"},
+    {"version": "1", "config": {}},
+    {"version": 2, "config": {}},
+    {"config": {}},
+])
+def test_invalid_workspace_read_never_modifies_the_file(config_storage, doc):
+    directory, backups, _ = config_storage
+    directory.mkdir()
+    path = directory / "invalid.cloudtrace"
+    original = json.dumps(doc).encode()
+    path.write_bytes(original)
+    with pytest.raises(HTTPException) as error:
+        configs.get_config(path.name)
+    assert error.value.status_code == 422
+    assert path.read_bytes() == original
+    assert not backups.exists()
 
-    repaired_document = json.loads(path.read_text(encoding="utf-8"))
-    assert repaired_document["config"]["fixedFrame"] == "odom"
-    assert "fixed_frame" not in repaired_document["config"]
-    assert "controller" not in repaired_document["config"]["layout"]["panelHeights"]
 
-    second_result = configs.get_config("legacy")
-    assert second_result.repaired is False
-    assert len(list(backup_dir.glob("legacy.*.rvizweb.bak"))) == 1
+def test_listing_only_offers_openable_names(config_storage):
+    directory, _, _ = config_storage
+    assert configs.list_configs() == []
+    assert not directory.exists()
+    configs.save_config("route-1.cloudtrace", _payload())
+    for name in ("old.rvizweb", ".hidden.cloudtrace", "new.json", "bad.name.cloudtrace"):
+        (directory / name).touch()
+    (directory / "link.cloudtrace").symlink_to(directory / "route-1.cloudtrace")
+    (directory / "folder.cloudtrace").mkdir()
+    assert configs.list_configs() == ["route-1.cloudtrace"]
+
+
+def test_protect_configured_startup_workspace(config_storage, monkeypatch):
+    monkeypatch.setenv("DEFAULT_WORKSPACE", "sim.cloudtrace")
+    configs.save_config("sim.cloudtrace", _payload())
+    with pytest.raises(HTTPException) as error:
+        configs.delete_config("sim.cloudtrace")
+    assert error.value.status_code == 409
+    assert configs.get_config("sim.cloudtrace").config.fixedFrame == "map"
+
+
+def test_missing_and_oversize_workspaces_do_not_modify_state(config_storage):
+    directory, backups, settings = config_storage
+    with pytest.raises(HTTPException) as error:
+        configs.get_config("absent.cloudtrace")
+    assert error.value.status_code == 404
+    configs.save_config("sim.cloudtrace", _payload())
+    settings.config_max_bytes = 10
+    for operation in (configs.get_config, lambda name: configs.save_config(name, _payload())):
+        with pytest.raises(HTTPException) as error:
+            operation("sim.cloudtrace")
+        assert error.value.status_code == 413
+    assert not backups.exists()
+    assert (directory / "sim.cloudtrace").exists()
 
 
 def test_robot_model_visibility_round_trip(config_storage):
     config_dir, _, _ = config_storage
     payload = configs.ConfigPayload(
-        name="robot-model.rvizweb",
         config=configs.FrontendConfig(
             fixedFrame="map",
             displays=[],
@@ -249,8 +261,8 @@ def test_robot_model_visibility_round_trip(config_storage):
         ),
     )
 
-    configs.save_config("robot-model", payload)
-    saved = configs._read_validated(config_dir / "robot-model.rvizweb")
+    configs.save_config("robot-model.cloudtrace", payload)
+    saved = configs._read_validated(config_dir / "robot-model.cloudtrace")
 
     assert saved.config.position.odomTopic == "/robot/odom"
     assert saved.config.position.showRobotModel is True

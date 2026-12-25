@@ -48,13 +48,13 @@ const [url,target]=process.argv.slice(2)
    new PerformanceObserver(list=>{if(b.collect)for(const e of list.getEntries())b.longTasks.push(e.duration)}).observe({type:'longtask',buffered:false})
   })
   const root=path.resolve(__dirname,'../..')
-  const config=JSON.parse(fs.readFileSync(path.join(root,'rvizweb_configs/default.rvizweb')))
+  const config=JSON.parse(fs.readFileSync(path.join(root,'workspaces/default.cloudtrace')))
   config.config.displays=[{name:'/benchmark/map',messageType:'sensor_msgs/msg/PointCloud2',visible:true,config:{pointSize:.07,sampleStep:1}}]
-  config.config.fixedFrame='map';config.config.followFrame='';config.config.position.odomTopic=''
+  config.config.fixedFrame='map';config.config.followFrame=''
   config.config.scene.camera={position:{x:35,y:-50,z:45},target:{x:0,y:4,z:0},up:{x:0,y:0,z:1},zoom:1,projection:'perspective'}
   config.config.layout.collapsedPanels.chart=true
-  await page.route('**/api/v1/configs',r=>r.fulfill({json:['default.rvizweb']}))
-  await page.route('**/api/v1/configs/*',r=>r.fulfill({json:config}))
+  await page.route('**/api/v1/configs',r=>r.fulfill({json:['default.cloudtrace']}))
+  await page.route('**/api/v1/configs/*',r=>r.fulfill({json:{...config,name:'default.cloudtrace'}}))
   await page.route('**/api/v1/version',r=>r.fulfill({json:{version:'benchmark',middleware:'ros2',protocol_version:1}}))
   await page.goto(url)
   await page.waitForFunction(()=>window.__bench.lastDecoded?.points>0,{},{timeout:25000})

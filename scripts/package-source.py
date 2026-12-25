@@ -12,7 +12,7 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = (
-    "README.md", "LICENSE", "config/ros1.env", "config/ros2.env", ".node-version", ".npm-version", ".gitattributes",
+    "README.md", "readme/README.en.md", "LICENSE", "config/ros1.env", "config/ros2.env", ".node-version", ".npm-version", ".gitattributes",
     "start.sh", "install.sh", "release.sh",
     "frontend/package.json", "frontend/package-lock.json", "frontend/index.html",
     "frontend/vite.config.js", "frontend/.eslintrc.cjs",
@@ -21,7 +21,7 @@ FILES = (
     "scripts/benchmarks/CMakeLists.txt", "scripts/benchmarks/fastdds-shm.xml",
     "backend/CMakeLists.txt", "backend/README.md", "backend/VERSION",
     "backend/include/rvizweb/version.hpp.in",
-    "rvizweb_configs/default.rvizweb",
+    "workspaces/default.cloudtrace",
 )
 TREES = (
     "frontend/src", "frontend/server", "frontend/public", "frontend/tests", "backend/management/app", "backend/management/tests",
@@ -59,7 +59,7 @@ def package(root, output, version):
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?", version):
         raise ValueError("Version must be semantic, e.g. 2.0.0-dev.4")
     output.mkdir(parents=True, exist_ok=True)
-    name = f"rvizweb-{version}-source"
+    name = f"cloudtrace-{version}-source"
     archive = output / f"{name}.tar.gz"
     checksums = output / f"{name}.tar.gz.sha256"
     if archive.exists() or checksums.exists():

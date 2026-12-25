@@ -24,7 +24,7 @@
 - [后端说明](https://github.com/chengyangkj/ROS_Flutter_Gui_App/blob/main/backend/management/README.md)：采用 Drogon HTTP/WebSocket，与 ROS 节点同进程运行。
 - [协议定义](https://github.com/chengyangkj/ROS_Flutter_Gui_App/blob/main/protocol/robot_message.proto)：定义机器人状态、图像、心跳及控制等 Protobuf 消息。
 
-该项目偏向二维导航应用。RVizWeb 需要保留动态 Displays、任意数值话题曲线、三维点云、Marker 和 TF；不能直接用固定的机器人状态消息替换所有话题。
+该项目偏向二维导航应用。CloudTrace 需要保留动态 Displays、任意数值话题曲线、三维点云、Marker 和 TF；不能直接用固定的机器人状态消息替换所有话题。
 其主 README 与后端 README 对 ROS 1 支持程度的描述不同，不能据文档推定功能完全对等；本项目的 ROS 1 / ROS 2 需要分别验收。
 
 ## 已确定的职责划分
@@ -37,7 +37,7 @@ flowchart LR
     UI -->|配置、视频会话| API[FastAPI 管理服务]
     Native --> ROS1[ROS 1 适配器：roscpp]
     Native --> ROS2[ROS 2 适配器：rclcpp]
-    API --> Files[.rvizweb 配置]
+    API --> Files[.cloudtrace 配置]
     API --> Video[FFmpeg]
 ```
 
@@ -55,7 +55,7 @@ flowchart LR
 | --- | --- | --- |
 | `/api/v2/ros/*` | C++ | 健康、能力、话题、类型、节点与运行指标 |
 | `/ws/v2/ros` | C++ | 订阅、退订、控制请求、确认与实时数据 |
-| 现有配置、视频 HTTP 路径 | FastAPI | `.rvizweb` 管理、FFmpeg 会话与视频输出 |
+| 现有配置、视频 HTTP 路径 | FastAPI | `.cloudtrace` 管理、FFmpeg 会话与视频输出 |
 | `/` 与前端静态资源 | 统一入口 | 复用 Vue / Three.js 前端 |
 
 v2 路径为建议契约。旧 ROS v1 路由已移除；前端固定使用 v2，不能在故障时自动换服务并重发控制指令。

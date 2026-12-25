@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(rvizweb_map_benchmark LANGUAGES CXX)
+project(cloudtrace_map_benchmark LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)

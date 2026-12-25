@@ -31,7 +31,7 @@ ROS_SETUP_PATHS="/opt/ros/noetic/setup.bash"
 ROS_MASTER_URI=http://192.168.1.10:11311
 ROS_IP=192.168.1.100
 
-# 默认使用应用同源 /ws；也可选择明确版本的 RVizWeb 后端入口
+# 默认使用应用同源 /ws；也可选择明确版本的 CloudTrace 后端入口
 ROS_WS_URL=
 ```
 

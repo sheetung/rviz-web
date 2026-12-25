@@ -4,6 +4,7 @@
  */
 
 import axios from 'axios'
+import { compactDisplay } from '../utils/pointCloudConfig.js'
 import { apiBaseUrl } from '../utils/websocketUrl.js'
 
 const api = axios.create({
@@ -32,14 +33,14 @@ export const appApi = {
 }
 
 /**
- * RVizWeb config file API
+ * CloudTrace config file API
  */
 export const configApi = {
   listConfigs: () => api.get('/configs'),
-  getConfig: (name) => api.get(`/configs/${encodeURIComponent(name)}`),
+  getConfig: (name, options) => api.get(`/configs/${encodeURIComponent(name)}`, options),
   saveConfig: (name, config) => api.post(
     `/configs/${encodeURIComponent(name)}`,
-    { name, config }
+    { config: { ...config, displays: config.displays.map(compactDisplay) } }
   ),
   deleteConfig: (name) => api.delete(`/configs/${encodeURIComponent(name)}`)
 }
@@ -54,7 +55,11 @@ export const videoApi = {
     { source_url: sourceUrl },
     { timeout: 35000 }
   ),
-  deleteSession: (sessionId) => api.delete(`/video/sessions/${encodeURIComponent(sessionId)}`),
+  deleteSession: (sessionId, { keepalive = false } = {}) => {
+    const url = `/video/sessions/${encodeURIComponent(sessionId)}`
+    if (!keepalive) return api.delete(url)
+    return fetch(api.getUri({ url }), { method: 'DELETE', keepalive, credentials: 'same-origin' })
+  },
   getStreamUrl: (sessionId) => api.getUri({
     url: `/video/stream/${encodeURIComponent(sessionId)}`,
     params: { t: Date.now() }

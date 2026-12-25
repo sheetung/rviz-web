@@ -1,8 +1,8 @@
-# RVizWeb 项目指南
+# CloudTrace 项目指南
 
 ## 项目定位
 
-RVizWeb 是一个面向 ROS 的浏览器可视化工具。前端使用 Vue 3、Three.js 和 Element Plus，后端使用 FastAPI，通过 rclpy 或 rospy 接入 ROS2 / ROS1。每个实例只运行一种 ROS 环境，不依赖独立的 rosbridge_server。
+CloudTrace 是一个面向 ROS 的浏览器可视化工具。前端使用 Vue 3、Three.js 和 Element Plus，后端使用 FastAPI，通过 rclpy 或 rospy 接入 ROS2 / ROS1。每个实例只运行一种 ROS 环境，不依赖独立的 rosbridge_server。
 
 当前工程以本地开发运行方式为主。用户操作说明与界面功能介绍见 `README.md`，本文档重点说明工程结构、配置、启动和维护方式。
 
@@ -18,7 +18,7 @@ RVizWeb 是一个面向 ROS 的浏览器可视化工具。前端使用 Vue 3、T
 - 后端：Python 3.10–3.12、FastAPI、Uvicorn、rclpy。
 - Python 依赖：由 `backend/management/pyproject.toml`、`backend/management/uv.lock` 和 uv 管理。
 - 前端依赖：由 `frontend/package.json`、`frontend/package-lock.json` 和 npm 管理。
-- 可视化配置：保存在 `rvizweb_configs/*.rvizweb`。
+- 可视化配置：保存在 `workspaces/*.cloudtrace`。
 
 ## 后端边界与演进规范
 
@@ -67,7 +67,7 @@ HTTP API ─────→ RosApplication（权限、客户端所有权、消�
 
 - `config/ros1.env`、`config/ros2.env`：只用于初始化。首次执行 `./start.sh init` 交互选择，或指定 `init ros1` / `init ros2`。
 - `.env`：唯一设备配置文件，只放系统和工作空间路径、ROS 网络参数、网页入口、话题权限与工作区默认文件名。显式重新初始化时确认后备份并替换。
-- `rvizweb_configs/*.rvizweb`：页面中的 Displays、坐标系、视角、布局等任务配置。浏览器最近使用的工作区优先于 `RVIZWEB_CONFIG`。
+- `workspaces/*.cloudtrace`：页面中的 Displays、坐标系、视角、布局等任务配置。浏览器最近使用的工作区优先于 `DEFAULT_WORKSPACE`。
 - 后端内部参数不从设备配置读取。常用和进阶选项见[使用指南](docs/usage.md#启动)。
 
 ## 安装与启动
@@ -121,15 +121,15 @@ HTTP API ─────→ RosApplication（权限、客户端所有权、消�
 
 Fixed Frame 使用 `/tf` 和 `/tf_static`。动态 TF 每个子坐标系保留最近 10 秒、最多 200 个样本；显示消息带有效时间戳时，平移使用线性插值，旋转使用四元数球面插值。早于或晚于缓存范围的查询当前使用最邻近样本，尚未提供 RViz/tf2 等价的外推错误语义。
 
-## `.rvizweb` 配置
+## `.cloudtrace` 配置
 
-- `default.rvizweb`：通用界面配置，不应绑定特定机器人话题。
+- `default.cloudtrace`：通用界面配置，不应绑定特定机器人话题。
 - `backups/`：覆盖或删除前保存的备份。
 
 配置保存使用同目录临时文件和原子替换，并校验文件名、大小、版本及严格结构。
 备份受文件数和总字节数配额约束。RTSP 凭据和查询令牌不允许写入配置。
 
-配置 API：
+工作区只保存 `version` 和 `config`，按文件名识别。API 的 `{name}` 为包含 `.cloudtrace` 后缀的完整文件名；POST 只传 `{"config": {...}}`。配置 API：
 
 ```text
 GET    /api/v1/configs
@@ -173,7 +173,7 @@ RVIZ-RQT-VISUAL/
 │   │   └── utils/           # TF、调试与通用工具
 │   ├── package.json
 │   └── vite.config.js
-├── rvizweb_configs/
+├── workspaces/
 ├── .env
 ├── config/                    # ros1.env / ros2.env
 ├── Dockerfile
@@ -200,7 +200,7 @@ uv run flake8 app
 uv run python -m compileall -q app
 ```
 
-当前后端测试覆盖 `.rvizweb` 原子保存、备份、安全会话、路径校验、RTSP
+当前后端测试覆盖 `.cloudtrace` 原子保存、备份、安全会话、路径校验、RTSP
 地址策略、消息大小限制、WebSocket 慢客户端与 publisher 所有权，以及
 `start.sh` 的基础命令行为。ROS2 订阅、TF 和发布链路仍需在真实 ROS2
 环境中做集成验证。

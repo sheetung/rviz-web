@@ -37,7 +37,7 @@ JSON 数组中每项是一轮；进程在轮次之间重启。例：
 ```bash
 backend/management/.venv/bin/python scripts/benchmarks/run.py \
   --plan /path/to/plan.json --output /tmp/unique-benchmark-results \
-  --native backend/build/ros2/rvizweb_native
+  --native backend/build/ros2/cloudtrace_native
 ```
 
 默认隔离 Domain 为 191，后端端口 18191；可用 `--domain / --port` 指定。输出目录必须不存在，防止覆盖旧证据。测试源只发布 `/benchmark/map`，不包含运动控制。

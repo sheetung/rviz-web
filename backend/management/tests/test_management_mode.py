@@ -11,8 +11,12 @@ async def test_management_is_always_independent_of_ros(monkeypatch):
     monkeypatch.setattr(main.video, "shutdown_video_streams", shutdown)
     before = {name for name in sys.modules if name.startswith(("rclpy", "rospy"))}
     async with main.lifespan(main.app):
-        assert (await main.health_check())["ros_backend"] == "native"
-        assert (await main.version_info())["service"] == "rvizweb-management"
+        health = await main.health_check()
+        assert health["ros_backend"] == "native"
+        assert health["service"] == "cloudtrace-management"
+        assert (await main.root())["message"] == "CloudTrace"
+        assert main.app.openapi()["info"]["title"] == "CloudTrace"
+        assert (await main.version_info())["service"] == "cloudtrace-management"
     assert {name for name in sys.modules if name.startswith(("rclpy", "rospy"))} == before
     shutdown.assert_awaited_once()
 

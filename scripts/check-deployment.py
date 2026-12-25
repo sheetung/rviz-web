@@ -11,7 +11,7 @@ def check(base, middleware=None):
             return response.headers.get("Content-Type", ""), response.read()
     content_type, body = get("/")
     if "text/html" not in content_type or b'<div id="app">' not in body:
-        raise RuntimeError("Public URL does not serve the RVizWeb page")
+        raise RuntimeError("Public URL does not serve the CloudTrace page")
     _, body = get("/health")
     management = json.loads(body)
     if management.get("ros_backend") != "native" or management.get("status") != "healthy":

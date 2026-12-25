@@ -1,8 +1,8 @@
 {
-  "name": "ros-web-viz-frontend",
+  "name": "cloudtrace-frontend",
   "version": "2.0.0",
   "type": "module",
-  "description": "RViz Web Visualization Frontend with Vue.js",
+  "description": "CloudTrace browser-based ROS visualization workbench",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

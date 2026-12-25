@@ -2,27 +2,20 @@
   <section class="flight-telemetry" aria-label="飞控状态">
     <div v-for="item in readings" :key="item.key" class="telemetry-item" :class="item.tone">
       <span>{{ item.label }}</span>
-      <strong>{{ item.text }}</strong>
+      <strong :title="item.text">{{ item.text }}</strong>
     </div>
   </section>
 </template>
 
 <script setup>
-import { computed, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { createFlightAudio } from '../../utils/flightAudio.js'
 import { useConnectionStore } from '../../composables/useConnectionStore'
-import { flightIndicators, flightTopics, flightVoiceEnabled, flightVoiceSupported } from '../../composables/flightTelemetryTopics'
+import { flightIndicators, flightTopics, flightTopicTypes, flightVoiceEnabled, flightVoiceSupported, useFlightSamples } from '../../composables/flightTelemetryTopics'
+import { flightReading, lowBatteryPercent } from '../../utils/flightTelemetry.js'
 
-const lowBatteryPercent = 20
-
-const modes = {
-  0: '手动', 1: '定高', 2: '定点', 3: '自动任务', 4: '自动悬停',
-  5: '返航', 6: '低速定点', 10: '特技', 12: '下降', 13: '飞行终止',
-  14: '板外 Offboard 模式', 15: '自稳', 17: '起飞', 18: '降落', 19: '跟随',
-  20: '精准降落', 21: '环绕', 22: 'VTOL 起飞'
-}
 const connection = useConnectionStore()
-const samples = reactive({})
+const samples = useFlightSamples(connection)
 const now = ref(Date.now())
 const clock = setInterval(() => { now.value = Date.now() }, 500)
 onUnmounted(() => clearInterval(clock))
@@ -33,24 +26,7 @@ function reading(item) {
   const sample = samples[item.key]
   if (!sample) return { text: '等待数据' }
   if (now.value - sample.receivedAt > 5000) return { text: '数据超时' }
-  if (item.key === 'battery') {
-    const { remaining, connected } = sample.message
-    if (connected === false) return { text: '电池未连接' }
-    if (!Number.isFinite(remaining) || remaining < 0 || remaining > 1) return { text: '电量未知' }
-    const percent = Math.round(remaining * 100)
-    return { percent, text: `${percent}%`, tone: percent <= lowBatteryPercent ? 'danger' : percent <= 40 ? 'warning' : 'success' }
-  }
-  const state = sample.message.nav_state_user_intention ?? sample.message.nav_state
-  const arming = {
-    1: { armed: false, text: '已上锁' },
-    2: { armed: true, text: '已解锁', tone: 'warning' }
-  }[sample.message.arming_state] ?? { text: '状态未知' }
-  if (!Number.isInteger(state)) return { text: '模式未知', arming }
-  let tone = modes[state] ? 'info' : undefined
-  if ([0, 1, 2, 6, 10, 15].includes(state)) tone = 'success'
-  if ([5, 12, 18, 20].includes(state)) tone = 'warning'
-  if (state === 13) tone = 'danger'
-  return { state, text: modes[state] ?? `模式 ${state}`, tone, arming }
+  return flightReading(sample.type, sample.message)
 }
 
 const readings = computed(() => {
@@ -74,19 +50,15 @@ if (flightVoiceSupported) {
       return
     }
 
-    if (arming.armed !== undefined) {
-      if (previousArmed !== undefined && arming.armed !== previousArmed) {
-        announce(arming.armed ? 'armed' : 'disarmed')
-      }
-      previousArmed = arming.armed
+    if (arming.armed !== undefined && previousArmed !== undefined && arming.armed !== previousArmed) {
+      announce(arming.armed ? 'armed' : 'disarmed')
     }
+    previousArmed = arming.armed
 
-    if (mode.state !== undefined) {
-      if (previousMode !== undefined && previousMode !== mode.state) {
-        announce(`mode-${modes[mode.state] ? mode.state : 'unknown'}`)
-      }
-      previousMode = mode.state
+    if (mode.state !== undefined && previousMode !== undefined && previousMode !== mode.state) {
+      announce(mode.clip)
     }
+    previousMode = mode.state
 
     if (battery.percent >= lowBatteryPercent + 5) lowBatteryAnnounced = false
     if (battery.percent <= lowBatteryPercent && !lowBatteryAnnounced) {
@@ -94,26 +66,14 @@ if (flightVoiceSupported) {
       announce('low-battery')
     }
   })
-  watch(() => flightTopics.mode, () => {
+  watch([() => flightTopics.mode, () => flightTopicTypes.mode, () => connection.isConnected], () => {
     previousMode = undefined
     previousArmed = undefined
   }, { flush: 'sync' })
-  watch(() => flightTopics.battery, () => { lowBatteryAnnounced = false }, { flush: 'sync' })
+  watch([() => flightTopics.battery, () => flightTopicTypes.battery], () => { lowBatteryAnnounced = false }, { flush: 'sync' })
   onUnmounted(stopPlayback)
 }
 
-for (const item of flightIndicators) {
-  watch(() => [flightTopics[item.key], connection.isConnected], ([topic, connected], _, onCleanup) => {
-    delete samples[item.key]
-    if (!topic || !connected) return
-    const handler = message => {
-      samples[item.key] = { message, receivedAt: Date.now() }
-    }
-    if (connection.subscribeTopic(topic, item.type, handler)) {
-      onCleanup(() => connection.unsubscribeTopic(topic, handler))
-    }
-  }, { immediate: true })
-}
 </script>
 
 <style scoped>
@@ -132,12 +92,30 @@ for (const item of flightIndicators) {
   font-size: 12px;
   white-space: nowrap;
 }
-.telemetry-item strong { color: var(--tone); }
+.telemetry-item strong {
+  color: var(--tone);
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .telemetry-item.success { --tone: var(--success); }
 .telemetry-item.warning { --tone: var(--warning); }
 .telemetry-item.danger { --tone: var(--danger); }
 .telemetry-item.info { --tone: var(--info); }
-@media (max-width: 620px) {
-  .telemetry-item { padding-inline: 6px; gap: 4px; font-size: 11px; }
+@media (max-width: 740px) {
+  .flight-telemetry {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr 1fr;
+    min-width: 0;
+  }
+  .telemetry-item {
+    flex-direction: column;
+    min-width: 0;
+    gap: 0;
+    font-size: 11px;
+    padding: 0 3px;
+  }
+  .telemetry-item:last-child { border: 0; }
+  .telemetry-item strong { max-width: 100%; font-size: 12px; }
 }
 </style>

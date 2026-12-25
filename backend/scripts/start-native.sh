@@ -5,4 +5,4 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$root/start.sh"
 load_env
 load_ros
-exec "$root/backend/build/ros$ROS_VERSION/rvizweb_native" "$@"
+exec "$root/backend/build/ros$ROS_VERSION/cloudtrace_native" "$@"

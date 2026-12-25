@@ -18,7 +18,7 @@ check_frontend_runtime() {
 ensure_frontend_runtime() {
   configure_frontend_runtime
   check_frontend_runtime && return 0
-  echo "[rvizweb] Installing pinned Node.js $FRONTEND_NODE_VERSION / npm $FRONTEND_NPM_VERSION"
+  echo "[CloudTrace] Installing pinned Node.js $FRONTEND_NODE_VERSION / npm $FRONTEND_NPM_VERSION"
   (
     set -e
     local architecture archive staging base_url download_ok=false
@@ -41,7 +41,7 @@ ensure_frontend_runtime() {
     for base_url in "${download_urls[@]}"; do
       [[ "$base_url" == https://* ]] || { echo 'Node download URLs must use HTTPS.' >&2; exit 1; }
       base_url="${base_url%/}/v$FRONTEND_NODE_VERSION"
-      echo "[rvizweb] Trying Node source: $base_url"
+      echo "[CloudTrace] Trying Node source: $base_url"
       if curl --fail --silent --show-error --location --retry 1 --connect-timeout 10 --max-time 30 \
            "$base_url/SHASUMS256.txt" -o SHASUMS256.txt &&
          awk -v archive="$archive" '$2 == archive' SHASUMS256.txt > selected.sha256 &&
@@ -52,7 +52,7 @@ ensure_frontend_runtime() {
         download_ok=true
         break
       fi
-      echo '[rvizweb] Node source failed or checksum did not match; trying next source.' >&2
+      echo '[CloudTrace] Node source failed or checksum did not match; trying next source.' >&2
     done
     [[ "$download_ok" == true ]] || { echo 'All Node download sources failed.' >&2; exit 1; }
     tar -xJf "$archive" --no-same-owner || exit 1

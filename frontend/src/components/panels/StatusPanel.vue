@@ -47,7 +47,7 @@
             <template v-if="configStatusStore.currentConfigName">
               {{ configStatusStore.isDirty ? '有未保存修改' : '已保存' }} · 最近保存 {{ formatSavedTime(configStatusStore.lastSavedAt) }}
             </template>
-            <template v-else>等待读取 .rvizweb</template>
+            <template v-else>等待读取工作区</template>
           </div>
         </div>
       </div>

@@ -6,10 +6,12 @@ load_env
 load_ros
 # Limit numerical-library threads; a small live scan should not occupy every CPU.
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
-check_ros_python "$MANAGEMENT_DIR/.venv/bin/python" \
-  || fail "The simulator needs ROS Python and numpy in backend/management/.venv (independent of the C++ backend)."
+python="$MANAGEMENT_DIR/.venv/bin/python"
 if [[ "$ROS_VERSION" == 1 ]]; then
-  "$MANAGEMENT_DIR/.venv/bin/python" "$PROJECT_ROOT/scripts/ros1-master.py" check \
+  python="$(ros1_python demo)" || fail "ROS 1 simulation requires Python 3 with rospy, numpy and ROS message packages"
+  "$python" "$PROJECT_ROOT/scripts/ros1-master.py" check \
     || fail "Start the ROS1 Master before the simulator"
+else
+  check_ros_python "$python" || fail "The simulator needs rclpy and numpy in backend/management/.venv."
 fi
-exec "$MANAGEMENT_DIR/.venv/bin/python" "$PROJECT_ROOT/scripts/simulate_uav.py" "$@"
+exec "$python" "$PROJECT_ROOT/scripts/simulate_uav.py" "$@"

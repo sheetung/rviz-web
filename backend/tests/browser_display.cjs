@@ -26,7 +26,7 @@ const path = require('node:path')
         }
       }
     })
-    const config = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../rvizweb_configs/default.rvizweb')))
+    const config = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../workspaces/default.cloudtrace')))
     config.config.fixedFrame = 'static_a'
     config.config.displays = [
       ['scan', 'sensor_msgs/msg/LaserScan'], ['path', 'nav_msgs/msg/Path'],
@@ -34,8 +34,8 @@ const path = require('node:path')
       ['markers', 'visualization_msgs/msg/MarkerArray'],
     ].map(([name, messageType]) => ({ name: '/v2_test/' + name, messageType, visible: true, config: {} }))
     config.config.layout.collapsedPanels.chart = false
-    await page.route('**/api/v1/configs', r => r.fulfill({ json: ['default.rvizweb'] }))
-    await page.route('**/api/v1/configs/*', r => r.fulfill({ json: config }))
+    await page.route('**/api/v1/configs', r => r.fulfill({ json: ['default.cloudtrace'] }))
+    await page.route('**/api/v1/configs/*', r => r.fulfill({ json: { ...config, name: 'default.cloudtrace' } }))
     await page.route('**/api/v1/version', r => r.fulfill({ json: { version: 'stage2-test' } }))
     await page.goto(process.argv[2] || 'http://127.0.0.1:18396')
     await page.waitForFunction(() => Object.keys(window.__displayTest.topics).length >= 7 && window.__displayTest.draws > 30)

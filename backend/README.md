@@ -34,7 +34,7 @@ source /opt/ros/humble/setup.bash # ROS 2；ROS 1 可用 /opt/ros/noetic/setup.b
 backend/scripts/build.sh
 ```
 
-产物：`backend/build/ros1/rvizweb_native` 或 `backend/build/ros2/rvizweb_native`。
+产物：`backend/build/ros1/cloudtrace_native` 或 `backend/build/ros2/cloudtrace_native`。
 自定义 ROS 消息工作空间可在基础 ROS 环境之后 source。ROS2 自定义类型需要该工作空间提供的 C++ introspection 和序列化类型支持库；ROS1 可直接读取发布者提供的消息定义。
 
 只编译协议测试，不依赖 ROS：
@@ -58,7 +58,7 @@ ctest --test-dir /tmp/rviz-v2-protocol --output-on-failure
 
 ```bash
 # 1. 已 source 对应 ROS 环境；ROS 1 需要可访问的 ROS Master
-backend/build/ros2/rvizweb_native --host 127.0.0.1 --port 8082
+backend/build/ros2/cloudtrace_native --host 127.0.0.1 --port 8082
 
 # 2. FastAPI 管理服务；无需 source ROS
 backend/scripts/start-management.sh
@@ -100,9 +100,11 @@ Odometry 数据为 `{"version":2,"event":"topic.message","topic":"/odom","type":
 
 订阅类型统一采用 `package/msg/Type`。`reliability` 默认 `auto`，ROS2 可选 `best_effort` / `reliable`；`durability` 默认 `auto`，ROS2 可选 `volatile` / `transient_local`。auto 在订阅建立时查看当前发布者：全部持久时选择持久订阅；只有发布者全部可靠时才请求 reliable，否则保持 best_effort。普通非持久采样使用 best_effort / volatile。若发布者尚未被发现而需要历史数据，可明确指定 QoS 后重新订阅。
 
-`/tf_static` 固定采用 reliable / transient_local、depth 100，并常驻缓存；不能请求 volatile。普通消息队列深度 1，TF / Marker 深度 100。ROS1 保留发布者 latching 语义，不接受 DDS reliability / durability 选项。
+`/tf_static` 固定采用 reliable / transient_local、depth 100，并常驻缓存；不能请求 volatile。普通消息队列深度 1，TF / Marker 深度 100，ROS1 的 PointCloud2 订阅深度 32。ROS1 保留发布者 latching 语义，不接受 DDS reliability / durability 选项。
 
-限制：单帧 16 MiB、单请求 64 KiB、每连接 32 个订阅、每秒 60 个请求、服务最多 16 个连接。控制队列最多 32 条 / 1 MiB，数据队列最多 8 个话题 / 32 MiB，另有一条正在发送的帧。发送超过 2 秒或控制队列满时关闭连接；`session.stats` 提供队列统计。
+服务最多同时接入 16 个 WebSocket（含升级中的连接），超额升级返回 HTTP 429。TCP 总连接上限为 24，给健康检查、指标查询等短请求留出余量。
+
+单帧上限 16 MiB，单请求上限 64 KiB，每连接最多 32 个订阅、每秒 60 个请求。控制队列最多 32 条 / 1 MiB，数据队列最多 8 个话题 / 32 MiB，另有一条正在发送的帧。默认每个话题只保留最新帧；PointCloud2 订阅设置 `incremental: true` 后，每个话题按顺序缓存最多 32 帧，仍受数据队列总字节数限制。发送超过 2 秒或控制队列满时关闭连接；`session.stats` 提供队列统计。
 
 ## 验证与测试数据
 
@@ -143,6 +145,6 @@ ROS 1 改用 ros1 产物与 `--middleware ros1`。ROS 2 可用独立 `ROS_DOMAIN
 
 C++ 后端位于 `backend/`；ROS1/ROS2 实现与专属解码位于 `src/adapters/`，公共接口位于 `include/rvizweb/`。FastAPI 管理服务放在同一目录下的 `management/`，只处理配置、视频与系统状态，不加载 ROS Python，不提供旧 ROS HTTP/WebSocket 路由。前端只保留原生协议。
 
-从旧部署切换时先备份 `.env` 和 `rvizweb_configs/`。执行 `./start.sh init` 生成设备配置，核对后依次执行 `./start.sh sync` 和 `./start.sh`。
+从旧部署切换时先备份 `.env` 和 `workspaces/`。执行 `./start.sh init` 生成设备配置，核对后依次执行 `./start.sh sync` 和 `./start.sh`。
 
 原生版本由 `VERSION` 统一生成启动日志和 capabilities 版本；管理服务有独立的 pyproject 版本。`/api/v1/configs` 等管理接口中的 v1 是接口版本，不表示还运行旧 ROS 后端。Docker 继续搁置，旧容器部署文件已移除。

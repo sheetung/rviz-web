@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import test from 'node:test'
 import { allowPeer, sameOrigin, webAccess } from '../server/access.js'
+import { bindWebSocketLifetime } from '../server/websocket.js'
 
 test('access modes allow loopback and only the LAN ranges in lan mode', () => {
   for (const address of ['127.0.0.1', '::1', '::ffff:127.0.0.1']) {
@@ -39,4 +40,28 @@ test('socket check applies before HTTP or WebSocket dispatch', () => {
     }
     assert.deepEqual(killed, ['203.0.113.2'])
   }
+})
+
+test('proxy tears down only the paired WebSocket, including early client disconnects', () => {
+  const proxy = new EventEmitter()
+  bindWebSocketLifetime(proxy)
+  const pair = (destroyed = false) => {
+    const request = new EventEmitter()
+    const client = Object.assign(new EventEmitter(), { destroyed })
+    const upstream = Object.assign(new EventEmitter(), {
+      destroyed: false,
+      destroy() { this.destroyed = true; this.emit('close') }
+    })
+    proxy.emit('proxyReqWs', request, {}, client)
+    request.emit('socket', upstream)
+    return { client, upstream }
+  }
+  const a = pair()
+  const b = pair()
+  assert.ok(pair(true).upstream.destroyed)
+  a.client.emit('close')
+  assert.ok(a.upstream.destroyed)
+  assert.ok(!b.upstream.destroyed)
+  b.upstream.emit('close')
+  assert.equal(b.client.listenerCount('close'), 0)
 })

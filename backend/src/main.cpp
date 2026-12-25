@@ -14,7 +14,7 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
       const std::string arg = argv[i];
       if (arg == "--help") {
-        std::cout << "rvizweb_native [--host 127.0.0.1] [--port 8082] [--allow-origin http://host:port]\n";
+        std::cout << "cloudtrace_native [--host 127.0.0.1] [--port 8082] [--allow-origin http://host:port]\n";
         return 0;
       }
       if (++i >= argc) throw std::invalid_argument("Missing option value");
@@ -35,7 +35,7 @@ int main(int argc, char** argv) {
     boost::asio::signal_set signals(io, SIGINT, SIGTERM);
     signals.async_wait([&](auto, auto) { io.stop(); });
     rvizweb::listen(io, adapter, host, static_cast<uint16_t>(port), origins);
-    std::cout << "RVizWeb native " << rvizweb::backend_version << " " << adapter->middleware() << " listening on " << host << ':' << port << std::endl;
+    std::cout << "CloudTrace native " << rvizweb::backend_version << " " << adapter->middleware() << " listening on " << host << ':' << port << std::endl;
     io.run();
     adapter->stop();
   } catch (const std::exception& e) {

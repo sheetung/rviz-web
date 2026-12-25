@@ -40,6 +40,7 @@ export const useConnectionStore = defineStore('connection', () => {
   
   // API调用的Promise管理
   const pendingRequests = ref(new Map())
+  let topicsInFlight = null
   let requestIdCounter = 0
   
   // 计算属性
@@ -408,7 +409,7 @@ export const useConnectionStore = defineStore('connection', () => {
     if (!handlers?.size) return
     const stream = confirmedSubscriptions.get(topic) ?? subscriptionRequests.get(topic)?.subscribing
     if (!stream || stream !== desiredSubscriptions.value.get(topic)) return
-    handlers.forEach(handler => {
+    handlers.forEach((_, handler) => {
       try {
         handler(message)
       } catch (error) {
@@ -419,6 +420,7 @@ export const useConnectionStore = defineStore('connection', () => {
   
   // 清理待处理请求（连接关闭时）
   const clearPendingRequests = () => {
+    topicsInFlight = null
     pendingRequests.value.forEach(({ reject, timeoutId, operation }) => {
       clearTimeout(timeoutId)
       reject(Object.assign(new Error(operation === 'publish' ? '连接中断，发布结果未知；不会自动重发' : 'Connection closed'), { code: operation === 'publish' ? 'submission_unknown' : 'connection_closed' }))
@@ -446,7 +448,10 @@ export const useConnectionStore = defineStore('connection', () => {
         } else if (desired) {
           // Cached snapshots can be delivered before the subscribe response.
           token.subscribing = desired
-          const result = await sendApiRequest('subscribe', { topic, type: desired.messageType, ...desired.options })
+          const result = await sendApiRequest('subscribe', {
+            topic, type: desired.messageType, ...desired.options,
+            ...(desired.incremental ? { incremental: true } : {})
+          })
           if (generation !== socketGeneration) return
           if (!result?.success) throw new Error(`订阅 ${topic} 未被后端确认`)
           confirmedSubscriptions.set(topic, desired)
@@ -469,9 +474,15 @@ export const useConnectionStore = defineStore('connection', () => {
       systemMessage.error(`话题 ${topic} 已使用不同类型或 QoS 订阅`)
       return false
     }
-    if (!messageHandlers.value.has(topic)) messageHandlers.value.set(topic, new Set())
-    messageHandlers.value.get(topic).add(handler)
-    if (!existing) desiredSubscriptions.value.set(topic, { messageType, options: qos })
+    // A chart and an incremental display may share one WebSocket subscription.
+    // Keep ordered delivery only while someone actually needs the deltas.
+    if (!messageHandlers.value.has(topic)) messageHandlers.value.set(topic, new Map())
+    const handlers = messageHandlers.value.get(topic)
+    handlers.set(handler, options.incremental === true)
+    const incremental = [...handlers.values()].some(Boolean)
+    if (!existing || existing.incremental !== incremental) {
+      desiredSubscriptions.value.set(topic, { messageType, options: qos, incremental })
+    }
     requestSubscription(topic)
     return true
   }
@@ -483,8 +494,13 @@ export const useConnectionStore = defineStore('connection', () => {
     if (!handlers.size) {
       messageHandlers.value.delete(topic)
       desiredSubscriptions.value.delete(topic)
-      requestSubscription(topic)
+    } else {
+      const existing = desiredSubscriptions.value.get(topic)
+      if (existing.incremental && ![...handlers.values()].some(Boolean)) {
+        desiredSubscriptions.value.set(topic, { ...existing, incremental: false })
+      }
     }
+    requestSubscription(topic)
   }
 
   // 已声明的发布者
@@ -557,16 +573,19 @@ export const useConnectionStore = defineStore('connection', () => {
   
   // ROS API 方法 - 返回Promise
   
-  // 获取主题列表
-  const getTopics = async () => {
-    try {
-      const topics = await sendApiRequest('get_topics')
-      debugLog('获取到主题列表:', topics)
-      return topics.filter(topic => topic.supported !== false)
-    } catch (error) {
-      console.error('获取主题列表失败:', error)
-      return []
-    }
+  // On reconnect the Displays and Chart panels ask the same ROS Master.
+  // Share only concurrent lookups; a manual refresh must still see new topics.
+  const getTopics = () => {
+    if (topicsInFlight) return topicsInFlight
+    const request = sendApiRequest('get_topics')
+      .then(topics => topics.filter(topic => topic.supported !== false))
+      .catch(error => {
+        if (error.code !== 'connection_closed') console.error('获取主题列表失败:', error)
+        return []
+      })
+      .finally(() => { if (topicsInFlight === request) topicsInFlight = null })
+    topicsInFlight = request
+    return request
   }
   
   // 获取节点列表

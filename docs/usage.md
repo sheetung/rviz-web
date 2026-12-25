@@ -1,4 +1,4 @@
-# RVizWeb 使用与开发指南
+# CloudTrace 使用与开发指南
 
 [返回项目首页](../README.md)
 
@@ -47,16 +47,26 @@
   - 播放时可直接拖动画面移动位置；左上角用于缩放，右上角用于关闭，左下角用于重连，右下角用于设置，悬浮时显示控件。
   - 后端使用 FFmpeg 将 RTSP 转为浏览器可显示的 MJPEG，播放 URL 只包含短期会话 ID；短暂卡顿会自动重连并保留最后一帧。
 - 点云与路径样式：
-  - PointCloud2 支持按话题选择 `Points` 或 `Boxes` 渲染，并分别设置 `Point Size` 或 `Box Size`。
-  - 每个 PointCloud2 Display 可独立启用“稀疏显示”，设置每 2–32 个点保留 1 个点；该选项随 `.rvizweb` 配置保存。
-  - 稀疏显示发生在前端 Worker 解码阶段，不改变原始点云字段和二进制传输，因此不会增加网络开销，也不会影响其他客户端。
+  - 在右侧展开 PointCloud2，选择“显示模式”。**单帧覆盖**适合完整地图或实时扫描，空帧会清除上一帧；可选 `Points` 或 `Boxes`，分别设置点或体素大小。
+  - **增量累积**适合每次只发布新增点的地图。按接收顺序将每帧变换到 Fixed Frame 并追加，空帧保留历史。点云已经在 `world` 里时直接选择 `world`。没有所需 TF 的帧无法拼接。
+  - 增量模式只画点，不做去重。每个图层最多保留最近 4,194,304 个点。查看“已累积”或点击“清空”重建单层，`R` 清空所有点云。切换显示模式、固定坐标系或关闭图层也会清除该层历史。
+  - 保存工作区会记住模式，不会保存已收到的点。回放前先选好话题和模式，再从包头播放。中途加入或掉线不会自动补发历史；需要完整地图时不要开启限频或稀疏显示。
+  - **着色方式**默认“自动 · 原色优先”。有 RGB/RGBA 时保留原色（包括纯黑）；没有时按固定坐标系的 Z 高度着色。切换着色方式或色带会立即应用到已收到的点，不需要重新播放。
+  - 看地形选“高度”，看回波差异选“反射强度”（`intensity` 或 `reflectivity`），区分多个图层可选“固定颜色”。没有强度字段时会提示并退回自动着色。高度和强度的色条标出自适应范围，超出色条的点仍保留。
+  - “时间进度”只在增量模式下提供，按每批点的消息时间戳显示相对秒数；首批无时间戳时按非空批次从 0 编号，以“帧”标注。它表示当前已接收历史中的先后顺序，不是整个录包的播放百分比。
+  - 色带可单独选择。自动模式下高度用 Turbo、强度用 Inferno、时间用 Viridis，也可选经典彩虹或灰度；所有图层配色随工作区保存。
+  - 每个 PointCloud2 Display 可独立启用“稀疏显示”，设置每 2–32 个点保留 1 个点；该选项随 `.cloudtrace` 配置保存。
+  - 稀疏显示发生在浏览器解码阶段，不改变原始点云字段和二进制传输，因此不会增加网络开销，也不会影响其他客户端。
   - `Boxes` 使用实例化立方体渲染，适合占用体素地图；`Points` 适合高频、大规模实时点云。
   - Path 支持按话题设置线宽和颜色。
   - Marker/MarkerArray 按 `(ns,id)` 更新，支持 `DELETE`、`DELETEALL`、生命周期以及常用几何类型；未知类型会显示错误，不会伪装成其他几何体。
   - MarkerArray 支持颜色覆盖和透明度设置；颜色留空时使用消息自身颜色。
+- 飞控状态：
+  - 在 Global Options 中选择模式和电池话题。ROS 1 MAVROS 通常为 `/mavros/state`（`mavros_msgs/State`）与 `/mavros/battery`（`sensor_msgs/BatteryState`），PX4 DDS 支持 `VehicleStatus` 和 `BatteryStatus`。未选择的话题不订阅。
+  - 顶栏显示模式、解锁状态和电量。电量未知或飞控断开时不会当作零电量或已上锁。可在同一面板开关语音播报。
 - 无人机位姿：
   - 在 Displays 的 `Global Options` 中选择 odom 话题；右侧位姿信息面板只展示当前来源和位姿数值。
-  - 内置无人机模型默认隐藏；选择 odom 后可启用“无人机模型”，并随 `.rvizweb` 配置保存。
+  - 内置无人机模型默认隐藏；选择 odom 后可启用“无人机模型”，并随 `.cloudtrace` 配置保存。
   - 可独立开关轨迹显示并设置保留 10–100 个轨迹点。
   - 关闭内置模型不影响 Marker 或 MarkerArray 中的自定义机器人模型。
   - 当前 odom 订阅会被保护，避免 Displays 隐藏同名话题后无人机模型停止跟随。
@@ -86,35 +96,33 @@
 
 Displays 添加话题时由原生 C++ 后端读取当前 ROS 1 / ROS 2 图。前端 Add 面板和 Topic 下拉框打开时会刷新话题列表，也可以手动点击 `Refresh`。
 
-因此话题来源是当前 ROS 系统和 `.rvizweb` 配置文件，不来自 `.env` 或前端硬编码默认值。
+因此话题来源是当前 ROS 系统和 `.cloudtrace` 配置文件，不来自 `.env` 或前端硬编码默认值。
 
-## 配置文件
+## 工作区
 
-配置文件保存在：
+在 **设置 → 工作区** 中输入名称，例如 `flight-01`，点击“保存”即可生成 `workspaces/flight-01.cloudtrace`。名称以英文字母或数字开头，可包含短横线和下划线，最长 85 个字符。只接受 `.cloudtrace` 后缀。
 
-```text
-rvizweb_configs/*.rvizweb
+浏览器优先打开最近成功读取或保存的工作区。首次访问或最近的工作区不可用时，使用 `.env` 中的 `DEFAULT_WORKSPACE`，默认是 `default.cloudtrace`。启动文件必须存在，不能通过网页删除。设置中可切换工作区和主题；右上角系统状态显示当前文件、最近保存时间以及是否有未保存的修改。
+
+文件是 UTF-8 JSON，只保存格式版本和配置，名称以文件名为准。未写出的选项采用默认值。下例在 `world` 坐标系中增量显示一张点云地图：
+
+```json
+{
+  "version": 1,
+  "config": {
+    "fixedFrame": "world",
+    "displays": [
+      {
+        "name": "/rolling_map_publisher/new_PC",
+        "messageType": "sensor_msgs/msg/PointCloud2",
+        "config": { "accumulate": true, "pointSize": 0.12 }
+      }
+    ]
+  }
+}
 ```
 
-通用配置为：
-
-```text
-rvizweb_configs/default.rvizweb
-```
-
-网页上的话题、坐标系、视角和布局保存在 `.rvizweb`，不写入 `.env`。浏览器优先恢复最近一次成功加载或保存的工作区；首次打开或找不到它时，读取 `.env` 的 `RVIZWEB_CONFIG`，默认为 `default.rvizweb`。该文件必须存在于 `rvizweb_configs/`。
-
-保存配置采用同目录临时文件原子替换，覆盖和删除前的副本保存在 `rvizweb_configs/backups/`。后端会校验配置版本、结构、文件名和大小；读取旧配置时会自动迁移历史字段、移除已废弃的 3D 控制面板布局字段，并在修改前创建备份。无法识别的旧顶层字段会保存在 `extensions.legacy`，配置读取失败时前端保持当前状态不变。
-
-右上角系统状态会显示当前加载的 `.rvizweb` 文件名、是否存在未保存修改以及配置文件的最近保存时间。设置、Displays、布局和相机视角变化都会更新该状态；保存或重新读取成功后恢复为“已保存”。
-
-设置面板支持：
-
-- 保存当前前端状态为 `.rvizweb`
-- 读取已有配置
-- 删除配置
-- 切换深色或浅色主题，并随配置保存
-- 自动兼容用户输入的 `.rviz` 后缀并保存为 `.rvizweb`
+读取不会改写文件。保存采用同目录临时文件原子替换；覆盖和删除前的副本保存在 `workspaces/backups/`。无法读取的工作区不会替换当前视图。
 
 配置文件主要包含：
 
@@ -137,10 +145,7 @@ rvizweb_configs/default.rvizweb
 - `position.showRobotModel`
 - `position.showTrajectory`
 - `position.trajectoryLength`
-- `laser`
-- `map`
-- `displays`
-- `extensions`（第三方扩展的命名空间）
+- `displays`（各图层的话题、消息类型、可见性及样式）
 
 配置结构采用严格版本化校验。RTSP 用户名、密码和查询令牌不会写入
 `video.sourceUrl`；含凭据的地址仅在当前浏览器页面生命周期内使用。
@@ -167,7 +172,7 @@ DELETE /api/v1/video/sessions/{session_id}
 
 ### 运行环境
 
-以下准备工作只需在运行 RVizWeb 的 Linux 设备上完成，其他电脑用浏览器访问即可。
+以下准备工作只需在运行 CloudTrace 的 Linux 设备上完成，其他电脑用浏览器访问即可。
 
 - 安装 ROS 1 或 ROS 2 及对应的 [C++ 依赖](../backend/README.md#构建)，只需准备其中一套。ROS 1 还需能连接到运行中的 Master。
 - 准备 Python 3.10–3.12、`curl`、`tar`、`xz`、`ss` 和 `setsid`。管理服务使用独立的 Python 环境。
@@ -217,7 +222,7 @@ rtsp://192.168.1.66:8554/1
 ```
 
 点击“保存”时，浮窗位置、大小和不含凭据的 RTSP 地址会写入当前
-`.rvizweb` 配置。地址中的用户名、密码、查询参数和片段只保留在当前页面内；
+`.cloudtrace` 配置。地址中的用户名、密码、查询参数和片段只保留在当前页面内；
 刷新页面后需要重新输入，后端也会拒绝把这些内容写入配置文件。
 
 “连接”会先等待后端取得有效视频首帧。只有探测成功才显示视频窗口；失败或无画面时不会创建空白窗口，而是通过页面系统消息报告具体错误。
@@ -327,7 +332,7 @@ rviz-web/
 │   └── scripts/             # 构建与启动
 ├── frontend/                # Vue / Three.js
 ├── scripts/                 # 工具与独立模拟器
-└── rvizweb_configs/          # 用户配置
+└── workspaces/          # 用户配置
 ```
 
 ## 开发说明
@@ -336,7 +341,7 @@ rviz-web/
 - 新增可视化类型：优先扩展 `Scene3D.vue` 的订阅和渲染逻辑，再在 Displays 中补充对应的配置项。
 - 新增后端接口：放在 `backend/management/app/api/v1/`，前端统一通过 `frontend/src/services/api.js` 封装。
 - 页面成功、提示、警告和错误消息统一通过 `frontend/src/composables/useSystemMessage.js` 展示；该入口统一控制显示时长、关闭按钮、重复消息抑制和后端错误解析。
-- 配置项命名保持稳定，避免破坏已有 `.rvizweb` 文件。
+- 工作区只接受当前声明的结构；图层专属选项放在 `displays[].config` 中。
 
 ## 后续计划
 

@@ -61,7 +61,7 @@ load_env() {
         [[ "$profile_ros_version" != 1 ]] || fail ".env:$number 不能混用 ROS 1 和 ROS 2 参数：$key"
         profile_ros_version=2 ;;
       ROS_SETUP_PATHS|\
-      WEB_ACCESS|WEB_PORT|RVIZWEB_CONFIG|LOG_ENABLED|\
+      WEB_ACCESS|WEB_PORT|DEFAULT_WORKSPACE|LOG_ENABLED|\
       ROS_SUBSCRIBE_TOPIC_ALLOWLIST|ROS_PUBLISH_TOPIC_ALLOWLIST|\
       RVIZWEB_POINTCLOUD_TOPICS|RVIZWEB_POINTCLOUD_MAX_HZ|RVIZWEB_POINTCLOUD_VOXEL_SIZE|RVIZWEB_POINTCLOUD_CROP) ;;
       *) fail ".env:$number 未知配置 $key，请检查 config/ 下的模板，或运行 ./start.sh init" ;;
@@ -89,15 +89,15 @@ load_env() {
   # Do not inherit publishing rights from an unrelated shell or parent service.
   if [[ ! -v seen[ROS_PUBLISH_TOPIC_ALLOWLIST] ]]; then export ROS_PUBLISH_TOPIC_ALLOWLIST=""; fi
   export WEB_ACCESS="${WEB_ACCESS-lan}" WEB_PORT="${WEB_PORT-3000}"
-  export RVIZWEB_CONFIG="${RVIZWEB_CONFIG-default.rvizweb}"
+  export DEFAULT_WORKSPACE="${DEFAULT_WORKSPACE-default.cloudtrace}"
   case "$WEB_ACCESS" in
     local|lan) ;;
     *) fail "WEB_ACCESS 只能是 local 或 lan" ;;
   esac
   [[ "$WEB_PORT" =~ ^[1-9][0-9]{0,4}$ ]] && ((WEB_PORT <= 65535)) || fail "WEB_PORT 必须是 1 到 65535 的整数"
   [[ "$WEB_PORT" != 8000 && "$WEB_PORT" != 8082 ]] || fail "WEB_PORT 不能占用内部端口 8000 或 8082"
-  [[ "$RVIZWEB_CONFIG" == ?*.rvizweb && "$RVIZWEB_CONFIG" != */* && "$RVIZWEB_CONFIG" != *\\* ]] ||
-    fail "RVIZWEB_CONFIG 必须是 rvizweb_configs 下的 .rvizweb 文件名"
+  [[ "$DEFAULT_WORKSPACE" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*\.cloudtrace$ && ${#DEFAULT_WORKSPACE} -le 96 ]] ||
+    fail "DEFAULT_WORKSPACE 必须是 workspaces/ 下的 .cloudtrace 文件名"
   log "Loaded $ENV_FILE"
 }
 

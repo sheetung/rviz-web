@@ -8,8 +8,8 @@ MANAGEMENT_DIR="$PROJECT_ROOT/backend/management"
 FRONTEND_DIR="$PROJECT_ROOT/frontend"
 ENV_FILE="$PROJECT_ROOT/.env"
 
-log() { printf '[rvizweb] %s\n' "$*"; }
-fail() { printf '[rvizweb] ERROR: %s\n' "$*" >&2; exit 1; }
+log() { printf '[CloudTrace] %s\n' "$*"; }
+fail() { printf '[CloudTrace] ERROR: %s\n' "$*" >&2; exit 1; }
 
 check_command() {
   command -v "$1" >/dev/null 2>&1 || fail "Missing command: $1"
@@ -69,8 +69,8 @@ ensure_ffmpeg() {
 check_management_python() {
   "$MANAGEMENT_DIR/.venv/bin/python" -c 'import sys; assert (3, 10) <= sys.version_info[:2] < (3, 13); import fastapi, uvicorn'
   if [[ "$ROS_VERSION" == 1 && "${ROS1_AUTOSTART_MASTER:-false}" == true ]]; then
-    "$MANAGEMENT_DIR/.venv/bin/python" -c 'import rosmaster.master' \
-      || fail "Automatic Master startup requires rosmaster in the management Python; use an existing Master or install compatible rosmaster packages"
+    ros1_python master >/dev/null \
+      || fail "Automatic Master startup requires Python 3 with rosmaster; check the ROS setup or use an existing Master"
   fi
 }
 
@@ -83,7 +83,8 @@ install_dependencies() {
       uv venv --python '>=3.10,<3.13' --system-site-packages .venv
     fi
     local -a optional_dependencies=()
-    if [[ "$ROS_VERSION" == 1 && "${ROS1_AUTOSTART_MASTER:-false}" == true ]]; then
+    if [[ "$ROS_VERSION" == 1 && "${ROS1_AUTOSTART_MASTER:-false}" == true ]] &&
+       ! /usr/bin/python3 -c 'import rosmaster.master' 2>/dev/null; then
       optional_dependencies=(--extra ros1)
     fi
     VIRTUAL_ENV="$MANAGEMENT_DIR/.venv" uv sync --active --frozen --no-dev "${optional_dependencies[@]}"

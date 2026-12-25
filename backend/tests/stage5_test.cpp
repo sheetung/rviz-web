@@ -90,6 +90,13 @@ int main() {
   for(bool big : {false,true}) {
     auto c=cloud(big); PointEncoder untouched(PointOptions{});
     check(untouched.encode(c,"/pc",stamp(1,2))->bytes==pointcloud(c,"/pc",stamp(1,2))->bytes, "default wire exact including padding");
+    auto padded = c;
+    padded.fields.push_back({"",0,0,0});
+    check(pointcloud(padded,"/pc",stamp(1,2))->bytes == pointcloud(c,"/pc",stamp(1,2))->bytes,
+          "ignore only all-zero PointField placeholders");
+    padded.fields.back().name = "intensity2";
+    check(converted("/pc", [&]{ return pointcloud(padded,"/pc",stamp(1,2)); })->conversion_error,
+          "invalid named PointField still rejected");
     PointOptions options; options.voxel=1; options.crop=true; options.bounds={0,0,0,3,3,3};
     auto reduced=filter_points(c,options);
     check(reduced.height==1 && reduced.width==2 && reduced.row_step==32, "voxel and crop dimensions");

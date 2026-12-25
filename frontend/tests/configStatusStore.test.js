@@ -11,7 +11,7 @@ const createStore = () => {
 
 test('loaded configuration starts clean and becomes dirty after a change', () => {
   const store = createStore()
-  store.markLoaded('default.rvizweb', { fixedFrame: 'map' }, '2026-07-13T08:00:00Z')
+  store.markLoaded('default.cloudtrace', { fixedFrame: 'map' }, '2026-07-13T08:00:00Z')
 
   assert.equal(store.isDirty, false)
 
@@ -21,23 +21,23 @@ test('loaded configuration starts clean and becomes dirty after a change', () =>
 
 test('changes made while saving remain dirty after the earlier snapshot is saved', () => {
   const store = createStore()
-  store.markLoaded('default.rvizweb', { fixedFrame: 'map' }, '2026-07-13T08:00:00Z')
+  store.markLoaded('default.cloudtrace', { fixedFrame: 'map' }, '2026-07-13T08:00:00Z')
   const submittedConfig = { fixedFrame: 'odom' }
 
   store.updateCurrentConfig(submittedConfig)
   store.updateCurrentConfig({ fixedFrame: 'world' })
-  store.markSaved('default.rvizweb', submittedConfig, '2026-07-13T08:01:00Z')
+  store.markSaved('default.cloudtrace', submittedConfig, '2026-07-13T08:01:00Z')
 
   assert.equal(store.isDirty, true)
 })
 
 test('deleting the loaded configuration marks the in-memory settings dirty', () => {
   const store = createStore()
-  store.markLoaded('default.rvizweb', { fixedFrame: 'map' }, '2026-07-13T08:00:00Z')
+  store.markLoaded('default.cloudtrace', { fixedFrame: 'map' }, '2026-07-13T08:00:00Z')
 
-  store.markDeleted('default.rvizweb')
+  store.markDeleted('default.cloudtrace')
 
-  assert.equal(store.currentConfigName, 'default.rvizweb')
+  assert.equal(store.currentConfigName, 'default.cloudtrace')
   assert.equal(store.isDirty, true)
   assert.equal(store.lastSavedAt, null)
 })

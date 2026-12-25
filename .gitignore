@@ -61,11 +61,11 @@ Thumbs.db
 
 frontend/dist/
 
-# RViz web local configs
-rvizweb_configs/*
-!rvizweb_configs/.gitkeep
-!rvizweb_configs/default.rvizweb
-rvizweb_configs/backups/
+# CloudTrace local workspaces
+workspaces/*
+!workspaces/default.cloudtrace
+# Keep private files from previous checkouts out of Git.
+rvizweb_configs/
 
 # Local source release bundles
 /dist/

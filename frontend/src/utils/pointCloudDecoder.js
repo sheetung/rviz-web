@@ -27,15 +27,7 @@ const normalizePointData = (message) => {
   }
   if (message.data instanceof ArrayBuffer) return new Uint8Array(message.data)
   if (Array.isArray(message.data)) return new Uint8Array(message.data)
-  return new Uint8Array()
-}
-
-const pointField = (fields, name, fallbackOffset) => {
-  const field = fields.find(candidate => candidate?.name === name)
-  return {
-    offset: Number(field?.offset ?? fallbackOffset),
-    datatype: Number(field?.datatype ?? 7)
-  }
+  return null
 }
 
 const readField = (view, byteOffset, field, littleEndian) => {
@@ -45,6 +37,47 @@ const readField = (view, byteOffset, field, littleEndian) => {
 }
 
 const validCoordinate = (value) => Number.isFinite(value) && Math.abs(value) < 1000
+
+const validScalar = (field, step) =>
+  Number.isInteger(field?.offset) && field.offset >= 0 &&
+  Number.isInteger(field.datatype) && POINT_FIELD_BYTES[field.datatype] &&
+  (field.count ?? 1) === 1 && field.offset + POINT_FIELD_BYTES[field.datatype] <= step
+
+const byte = value => Math.min(255, Math.max(0, Math.round(value)))
+
+// PCL often declares packed RGB as FLOAT32. Its bits (including NaN payloads)
+// are the color, not the numeric floating point value.
+const colorReader = (fields, view, littleEndian) => {
+  const packed = [fields.get('rgba'), fields.get('rgb')].find(field =>
+    field && ([5, 6, 7].includes(field.datatype) || (field.datatype === 2 && field.count >= 3)))
+  if (packed?.datatype === 2) {
+    return (offset, output, i) => {
+      const start = offset + packed.offset
+      output[i] = view.getUint8(start)
+      output[i + 1] = view.getUint8(start + 1)
+      output[i + 2] = view.getUint8(start + 2)
+      output[i + 3] = packed.count === 4 ? view.getUint8(start + 3) : 255
+    }
+  }
+  if (packed && [5, 6, 7].includes(packed.datatype)) {
+    const alpha = packed === fields.get('rgba')
+    return (offset, output, i) => {
+      const bits = view.getUint32(offset + packed.offset, littleEndian)
+      output[i] = (bits >>> 16) & 255
+      output[i + 1] = (bits >>> 8) & 255
+      output[i + 2] = bits & 255
+      output[i + 3] = alpha ? bits >>> 24 : 255
+    }
+  }
+  const channels = ['red', 'green', 'blue', 'alpha'].map(name => fields.get(name) || fields.get(name[0]))
+  if (!channels[0] || !channels[1] || !channels[2]) return null
+  const scales = channels.map(f => f?.datatype >= 7 ? 255 : f?.datatype === 4 ? 1 / 257 : 1)
+  return (offset, output, i) => {
+    for (let c = 0; c < 4; ++c) {
+      output[i + c] = channels[c] ? byte(readField(view, offset, channels[c], littleEndian) * scales[c]) : 255
+    }
+  }
+}
 
 const normalizeSampleStep = (value) => {
   const numericValue = Number(value)
@@ -98,23 +131,13 @@ const decodeStructuredPoints = (points, sampleStep) => {
   return finalizeResult(positions, pointCount, totalPoints, { minimum, maximum })
 }
 
-const compactFloat32Layout = (message, fields, pointStep, rowStep, width, height, data) => {
-  if (
-    message.data_encoding !== 'pointcloud-binary-v1' ||
-    message.is_bigendian === true ||
-    pointStep !== 12 ||
-    rowStep !== width * pointStep ||
-    data.byteOffset % Float32Array.BYTES_PER_ELEMENT !== 0 ||
-    data.byteLength < width * height * pointStep
-  ) return false
-
-  return ['x', 'y', 'z'].every((name, index) => {
-    const field = fields.find(candidate => candidate?.name === name)
-    return Number(field?.offset) === index * 4 &&
-      Number(field?.datatype) === 7 &&
-      Number(field?.count ?? 1) === 1
-  })
-}
+const compactFloat32Layout = (message, fields, data) =>
+  message.data_encoding === 'pointcloud-binary-v1' &&
+  message.is_bigendian !== true &&
+  message.point_step === 12 &&
+  message.row_step === message.width * 12 &&
+  data.byteOffset % Float32Array.BYTES_PER_ELEMENT === 0 &&
+  fields.every((field, index) => field.offset === index * 4 && field.datatype === 7)
 
 const decodeCompactFloat32 = (data, totalPoints, sampleStep) => {
   const source = new Float32Array(data.buffer, data.byteOffset, totalPoints * 3)
@@ -194,50 +217,80 @@ export const decodePointCloudMessage = (message, options = {}) => {
     return emptyResult('点云缺少 fields 或 data')
   }
 
-  const width = Math.max(0, Number(message.width) || 0)
-  const height = Math.max(0, Number(message.height) || 0)
+  const { width, height } = message
+  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 0 || height < 0) {
+    return emptyResult('点云尺寸无效')
+  }
   const totalPoints = width * height
-  const pointStep = Math.max(1, Number(message.point_step) || 16)
-  const rowStep = Math.max(pointStep * width, Number(message.row_step) || 0)
-  if (totalPoints === 0) return emptyResult('点云为空或数据格式无效')
+  const pointStep = message.point_step
+  const rowStep = message.row_step
+  if (!Number.isSafeInteger(pointStep) || pointStep <= 0 ||
+      !Number.isSafeInteger(rowStep) || rowStep < pointStep * width) {
+    return emptyResult('点云 point_step 或 row_step 无效', totalPoints)
+  }
 
   const data = normalizePointData(message)
-  if (data.byteLength === 0) return emptyResult('点云数据为空', totalPoints)
+  const expected = message.sampled === true ? totalPoints * pointStep : rowStep * height
+  if (!data || expected !== data.byteLength) {
+    return emptyResult('点云数据长度与尺寸不符', totalPoints)
+  }
 
-  if (compactFloat32Layout(message, message.fields, pointStep, rowStep, width, height, data)) {
+  const channels = new Map()
+  for (const field of message.fields) {
+    if (typeof field?.name !== 'string') continue
+    const name = field.name.toLowerCase()
+    const rgbBytes = (name === 'rgb' || name === 'rgba') && field.datatype === 2 &&
+      field.count === name.length && Number.isInteger(field.offset) && field.offset >= 0 &&
+      field.offset + field.count <= pointStep
+    if (rgbBytes || validScalar(field, pointStep)) channels.set(name, field)
+  }
+  const fields = ['x', 'y', 'z'].map(name => channels.get(name))
+  if (!fields.every(Boolean)) {
+    return emptyResult('点云 XYZ 字段缺失、无效或超出 point_step', totalPoints)
+  }
+  // ROG-Map sends an empty XYZ snapshot when no voxels are occupied.
+  if (totalPoints === 0) {
+    return width === 0 && rowStep === 0
+      ? { ...emptyResult(''), empty: true }
+      : emptyResult('空点云格式无效')
+  }
+  const [xField, yField, zField] = fields
+  if (channels.size === 3 && compactFloat32Layout(message, fields, data)) {
     return decodeCompactFloat32(data, totalPoints, sampleStep)
   }
 
-  const xField = pointField(message.fields, 'x', 0)
-  const yField = pointField(message.fields, 'y', 4)
-  const zField = pointField(message.fields, 'z', 8)
-  const fields = [xField, yField, zField]
-  const requiredBytes = Math.max(
-    ...fields.map(field => field.offset + (POINT_FIELD_BYTES[field.datatype] || 0))
-  )
-  if (requiredBytes <= 0 || requiredBytes > pointStep) {
-    return emptyResult('点云 XYZ 字段超出 point_step', totalPoints)
-  }
-
-  const positions = new Float32Array(Math.ceil(totalPoints / sampleStep) * 3)
+  const capacity = Math.ceil(totalPoints / sampleStep)
+  const positions = new Float32Array(capacity * 3)
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
   const littleEndian = message.is_bigendian !== true
-  const hasRowPadding = message.sampled !== true && height > 1 && rowStep >= width * pointStep
+  const readColor = colorReader(channels, view, littleEndian)
+  const colors = readColor && new Uint8Array(capacity * 4)
+  let hasAlpha = false
+  const intensity = channels.get('intensity') || channels.get('reflectivity')
+  const intensities = intensity && new Float32Array(capacity)
+  const hasRowPadding = message.sampled !== true && height > 1 && rowStep > width * pointStep
   const minimum = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY]
   const maximum = [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY]
   let pointCount = 0
 
   for (let index = 0; index < totalPoints; index += sampleStep) {
-    const row = Math.floor(index / width)
-    const column = index % width
-    const byteOffset = hasRowPadding ? row * rowStep + column * pointStep : index * pointStep
-    if (byteOffset + requiredBytes > data.byteLength) break
+    const byteOffset = hasRowPadding
+      ? Math.floor(index / width) * rowStep + (index % width) * pointStep
+      : index * pointStep
 
     const x = readField(view, byteOffset, xField, littleEndian)
     const y = readField(view, byteOffset, yField, littleEndian)
     const z = readField(view, byteOffset, zField, littleEndian)
     if (!validCoordinate(x) || !validCoordinate(y) || !validCoordinate(z)) continue
 
+    if (readColor) {
+      readColor(byteOffset, colors, pointCount * 4)
+      if (colors[pointCount * 4 + 3] !== 255) hasAlpha = true
+    }
+    if (intensity) {
+      const value = Math.fround(readField(view, byteOffset, intensity, littleEndian))
+      intensities[pointCount] = Number.isFinite(value) ? value : 0
+    }
     const outputOffset = pointCount * 3
     positions[outputOffset] = x
     positions[outputOffset + 1] = y
@@ -252,5 +305,9 @@ export const decodePointCloudMessage = (message, options = {}) => {
   }
 
   if (pointCount === 0) return emptyResult('点云为空或数据格式无效', totalPoints)
-  return finalizeResult(positions, pointCount, totalPoints, { minimum, maximum })
+  const result = finalizeResult(positions, pointCount, totalPoints, { minimum, maximum })
+  if (colors) result.colors = colors.subarray(0, pointCount * 4)
+  if (hasAlpha) result.hasAlpha = true
+  if (intensities) result.intensities = intensities.subarray(0, pointCount)
+  return result
 }

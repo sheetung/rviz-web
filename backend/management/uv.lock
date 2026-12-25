@@ -677,7 +677,7 @@ wheels = [
 ]
 
 [[package]]
-name = "rviz-web-management"
+name = "cloudtrace-management"
 version = "2.0.0"
 source = { virtual = "." }
 dependencies = [

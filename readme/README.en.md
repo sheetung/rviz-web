@@ -1,10 +1,10 @@
-# RVizWeb
+# CloudTrace
 
 [中文](../README.md) · [Quick start](#quick-start) · [User guide (中文)](../docs/usage.md)
 
-View ROS 1 or ROS 2 point clouds, robot trajectories, live charts, and camera feeds in a browser. Run RVizWeb on the machine that receives ROS topics. Other computers on the same network need only a browser.
+CloudTrace is a browser-based ROS 1 and ROS 2 workbench for drones and mobile robots. View 3D point clouds, trajectories, live charts, and camera feeds. Run CloudTrace on the machine that receives ROS topics. Other computers on the same network need only a browser.
 
-![RVizWeb showing a point cloud, UAV pose, camera feed, and live charts](../img/1.png)
+![CloudTrace showing a point cloud, UAV pose, camera feed, and live charts](../img/1.png)
 
 ## Quick start
 
@@ -22,7 +22,7 @@ Enter `1` or `2` to create `.env` in the project root. Edit that file, not the t
 
 | Choice | What to check |
 | --- | --- |
-| [1 · ROS 1](../config/ros1.env) | Point `ROS_MASTER_URI` at a running Master. For a multi-machine setup, set `ROS_IP` to the RVizWeb host’s LAN address. |
+| [1 · ROS 1](../config/ros1.env) | Point `ROS_MASTER_URI` at a running Master. For a multi-machine setup, set `ROS_IP` to the CloudTrace host’s LAN address. |
 | [2 · ROS 2](../config/ros2.env) | Match `ROS_DOMAIN_ID` to the robot’s DDS domain. |
 
 Check `ROS_SETUP_PATHS` in either case. For custom messages, add the path to your workspace’s `setup.bash` after the system setup path, separated by a space.
@@ -45,7 +45,7 @@ The default workspace has no preset topics. If you see only a grid, start with a
 1. Under **Displays → Add → By topic**, select a `PointCloud2` topic.
 2. Set **Global Options → Fixed Frame** to the cloud’s frame or one connected to it through TF. To show the robot’s path, select **Odom Topic** and enable the trajectory.
 3. Open **More tools → Data chart → Add curve**. Select the odometry topic and plot `Position X` and `Position Z` together.
-4. Save the `.rvizweb` workspace in **Settings**. The browser will try to reopen your last workspace next time.
+4. In **Settings**, enter a workspace name and save. The `.cloudtrace` extension is added automatically. The browser will try to reopen your last workspace next time.
 
 ## Common settings
 
@@ -53,7 +53,8 @@ The default workspace has no preset topics. If you see only a grid, start with a
 | --- | --- |
 | Switch ROS environments | Stop the service. In a fresh shell, run `./start.sh init`. Confirm to back up and replace `.env`, review the settings, then run `./start.sh sync`. |
 | Change the web port | Set `WEB_PORT` in `.env`. The default is `3000`. |
-| Pick the first workspace | Set `RVIZWEB_CONFIG` to a filename in `rvizweb_configs/`. The default is [default.rvizweb](../rvizweb_configs/default.rvizweb). |
+| Pick the first workspace | Set `DEFAULT_WORKSPACE` to a filename in `workspaces/`. The default is [default.cloudtrace](../workspaces/default.cloudtrace). |
+| View an incremental map | Expand **PointCloud2** and select **Accumulate** (增量累积). Original colors are preserved when available; otherwise, height determines the color. |
 | Monitor flight status | Choose the flight mode and battery topics in **Global Options**. Voice alerts are optional. |
 | Allow goal publishing | Set `ROS_PUBLISH_TOPIC_ALLOWLIST=/goal_pose`. This grants publishing access to that topic to everyone who can reach the page. |
 

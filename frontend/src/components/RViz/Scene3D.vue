@@ -31,6 +31,9 @@
 
 <script>
 import { ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import { cloudDefaults } from '../../utils/pointCloudConfig.js'
+import { PointCloudHistory } from '../../utils/pointCloudHistory.js'
+import { decodePointCloudMessage } from '../../utils/pointCloudDecoder.js'
 import { createNavigationPointer } from '../../utils/navigationPointer'
 import { shouldUseNonTypingSelect } from '../../utils/inputCapabilities'
 import { shouldHandleSceneShortcut } from '../../utils/sceneShortcuts'
@@ -45,12 +48,16 @@ import {
   refreshMarkerGroupTransforms
 } from '../../utils/markerState'
 import { debugLog } from '../../utils/debug'
+import { capturePrefix } from '../../config/brand.js'
 import { getThemeColor } from '../../utils/theme'
 import { systemMessage } from '../../composables/useSystemMessage'
 import {
-  createHeightColoredBoxesMaterial,
-  createHeightColoredPointsMaterial
+  createCloudBoxesMaterial,
+  createCloudPointsMaterial,
+  setCloudOpacity,
+  updateCloudColors
 } from '../../utils/pointCloudMaterial'
+import { updateSnapshotChannels } from '../../utils/pointCloudAttributes.js'
 import { poseDampingAlpha } from '../../utils/poseSmoothing'
 
 export default {
@@ -83,7 +90,7 @@ export default {
 
     const createCaptureFilename = (extension) => {
       const stamp = new Date().toISOString().replace(/[:.]/g, '-').replace('T', '_').replace('Z', '')
-      return `rvizweb_${stamp}.${extension}`
+      return `${capturePrefix}_${stamp}.${extension}`
     }
 
     const downloadBlob = (blob, filename) => {
@@ -222,10 +229,8 @@ export default {
     let frameListSignature = ''
 
     const pointCloudSampleStep = (topic) => {
-      const config = displayConfigs.get(topic) || {}
-      if (config.sparse !== true) return 1
-      const sampleStep = Number(config.sampleStep)
-      return Math.max(2, Math.min(32, Number.isFinite(sampleStep) ? Math.round(sampleStep) : 4))
+      const config = displayConfigs.get(topic)
+      return config?.sparse ? config.sampleStep : 1
     }
 
     const emitFrameList = () => {
@@ -262,8 +267,15 @@ export default {
       controls.update()
     }
 
-    const setDisplayStatus = (topic, error = '') => {
-      emit('display-status', { topic, error })
+    const setDisplayStatus = (topic, error = '', notice = '') => {
+      const object = visualizationObjects.get(topic)
+      const pointCount = object?.userData.pointCount || 0
+      let coloring = null
+      if (object?.material?.userData?.cloud) {
+        object.userData.status = { error, notice }
+        coloring = updateCloudColors(object, displayConfigs.get(topic))
+      }
+      emit('display-status', { topic, error, notice, pointCount, coloring })
     }
 
     const pointCloudTransformMessage = (message) => ({
@@ -407,6 +419,14 @@ export default {
       schedulePointCloudFlush()
     }
 
+    const clearPointCloud = topic => {
+      pendingPointClouds.delete(topic)
+      pointCloudDecodesInFlight.delete(topic)
+      latestDisplayMessages.delete(topic)
+      removeVisualization(topic)
+      setDisplayStatus(topic)
+    }
+
     const refreshPointClouds = () => {
       const topics = []
       rosSubscriptions.forEach((subscription, topic) => {
@@ -415,12 +435,7 @@ export default {
         }
       })
 
-      topics.forEach(topic => {
-        pendingPointClouds.delete(topic)
-        pointCloudDecodesInFlight.delete(topic)
-        removeVisualization(topic)
-        setDisplayStatus(topic)
-      })
+      topics.forEach(clearPointCloud)
 
       if (topics.length === 0) {
         systemMessage.info('当前没有已订阅的点云话题')
@@ -513,35 +528,12 @@ export default {
     const defaultVisualizationTopics = getDefaultVisualizationTopics()
     let defaultVisualizationSubscribed = false
 
-    // 持久化设置存储
-    const persistentSettings = {
-      laser: {
-        showLaserPoints: true,
-        showLaserLines: true,
-        showIntensity: false,
-        pointSize: 0.15
-      },
-      pointcloud: {
-        pointSize: 0.05,
-        opacity: 0.8,
-        showIntensity: false
-      },
-      map: {
-        showMap: true,
-        opacity: 0.8,
-        showGrid: true,
-        showOrigin: true
-      },
-      position: {
-        showRobotModel: false,
-        showTrajectory: true,
-        trajectoryLength: 20
-      }
+    const positionSettings = {
+      showRobotModel: false,
+      showTrajectory: true,
+      trajectoryLength: 100
     }
 
-    // 地图相关对象
-    const mapMesh = ref(null)
-    const mapTexture = ref(null)
 
     // 轨迹记录（用于里程计）
     let trajectoryPoints = []
@@ -570,7 +562,7 @@ export default {
       if (existingTrajectory) {
         existingTrajectory.geometry?.dispose()
         existingTrajectory.geometry = geometry
-        existingTrajectory.visible = persistentSettings.position.showTrajectory
+        existingTrajectory.visible = positionSettings.showTrajectory
         return
       }
 
@@ -581,7 +573,7 @@ export default {
       })
       const trajectoryLine = new THREE.Line(geometry, material)
       trajectoryLine.userData = { type: 'global_trajectory' }
-      trajectoryLine.visible = persistentSettings.position.showTrajectory
+      trajectoryLine.visible = positionSettings.showTrajectory
       scene.add(trajectoryLine)
     }
 
@@ -844,7 +836,7 @@ export default {
           type: 'uav',
           lastUpdate: Date.now()
         }
-        robotModel.visible = persistentSettings.position.showRobotModel === true
+        robotModel.visible = positionSettings.showRobotModel === true
 
         scene.add(robotModel)
         debugLog('UAV model created')
@@ -894,7 +886,7 @@ export default {
         // debugLog(`[updateRobotPosition] 机器人位置更新: (${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)})`)
 
         // 创建轨迹点（基于机器人位置更新）
-        if (persistentSettings.position.showTrajectory) {
+        if (positionSettings.showTrajectory) {
           const currentPos = new THREE.Vector3(x, y, z)
 
           // 只在位置变化超过阈值时添加轨迹点
@@ -904,7 +896,7 @@ export default {
             // debugLog(`[Trajectory-Robot] 添加轨迹点 #${trajectoryPoints.length}: (${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)})`)
 
             // 限制轨迹点数量（由控制面板传入，范围10~100）
-            const maxLen = Math.max(10, Math.min(100, persistentSettings.position.trajectoryLength || 100))
+            const maxLen = Math.max(10, Math.min(100, positionSettings.trajectoryLength || 100))
             if (trajectoryPoints.length > maxLen) {
               trajectoryPoints.shift()
               // debugLog(`[Trajectory-Robot] 轨迹点数量达到上限，移除最早的点`)
@@ -1115,7 +1107,7 @@ export default {
 
     const setRobotModelVisible = (visible) => {
       const nextVisible = visible === true
-      persistentSettings.position.showRobotModel = nextVisible
+      positionSettings.showRobotModel = nextVisible
       if (!robotModel) return
       robotModel.visible = nextVisible
       if (!nextVisible && selectedObject === robotModel) {
@@ -1567,7 +1559,7 @@ export default {
           } else {
             console.warn(`[Scene3D] 收到消息但订阅信息不存在: ${topicName}`)
           }
-        })
+        }, { incremental: messageType.includes('PointCloud2') && displayConfigs.get(topicName)?.accumulate === true })
         
         // debugLog(`[Scene3D] rosClient.subscribe返回:`, subscription)
         
@@ -1620,8 +1612,7 @@ export default {
           console.error(`[Scene3D] 取消订阅主题 ${topicName} 失败:`, error)
         }
       } else {
-        console.warn(`[Scene3D] 试图取消不存在的订阅: ${topicName}`)
-        // 仍然尝试清除可视化对象
+        // Hidden displays may be loaded without an active subscription.
         removeVisualization(topicName)
       }
     }
@@ -1635,7 +1626,7 @@ export default {
       defaultVisualizationTopics.forEach(({ topic, type }) => {
         subscribeToRosTopic(topic, type)
       })
-      if (defaultVisualizationTopics.length) systemMessage.success('已加载 RViz 默认显示配置')
+      if (defaultVisualizationTopics.length) systemMessage.success('已加载默认显示配置')
     }
 
     const subscribeToTfTopics = () => {
@@ -1673,6 +1664,12 @@ export default {
       try {
         if (!(messageType || '').includes('TFMessage')) {
           observeMessageFrames(message)
+          // Unlike a snapshot, a delta must not be coalesced by animation
+          // frames or transformed a second time when new TF data arrives.
+          if (messageType.includes('PointCloud2') && displayConfigs.get(topic)?.accumulate) {
+            appendPointCloud(topic, message)
+            return
+          }
           const cachedMessage = (messageType || '').includes('PointCloud2')
             ? pointCloudTransformMessage(message)
             : message
@@ -1787,11 +1784,26 @@ export default {
         ...(config || {})
       }
       displayConfigs.set(topic, nextConfig)
+      if ((previousConfig.accumulate === true) !== (nextConfig.accumulate === true)) {
+        clearPointCloud(topic)
+        const subscription = rosSubscriptions.get(topic)
+        if (subscription?.messageType.includes('PointCloud2')) {
+          unsubscribeFromRosTopic(topic)
+          subscribeToRosTopic(topic, subscription.messageType)
+        }
+        return
+      }
 
       const object = visualizationObjects.get(topic)
       if (!object) return
 
       if (object.userData?.messageType === 'sensor_msgs/msg/PointCloud2') {
+        const status = object.userData.status
+        setDisplayStatus(topic, status?.error, status?.notice)
+        if (object.geometry instanceof PointCloudHistory) {
+          object.material.size = Number(nextConfig.pointSize) || object.material.size
+          return
+        }
         const renderStyle = nextConfig.renderStyle === 'boxes' ? 'boxes' : 'points'
         const currentStyle = object.userData.renderStyle || 'points'
         const boxSizeChanged = renderStyle === 'boxes' && Number(previousConfig.boxSize) !== Number(nextConfig.boxSize)
@@ -1809,7 +1821,6 @@ export default {
 
         if (object.isPoints && object.material && nextConfig.pointSize !== undefined) {
           object.material.size = Number(nextConfig.pointSize) || object.material.size
-          object.material.needsUpdate = true
         }
       }
 
@@ -1944,19 +1955,38 @@ export default {
       delete visualization.userData.fixedFrameBaseMatrix
     }
 
-    const updatePointCloudMaterial = (material, opacity) => {
-      const transparent = opacity < 1.0
-      const depthWrite = !transparent
-      const renderStateChanged = material.transparent !== transparent ||
-        material.depthWrite !== depthWrite
-      material.opacity = opacity
-      material.transparent = transparent
-      material.depthWrite = depthWrite
-      if (renderStateChanged) material.needsUpdate = true
+    const appendPointCloud = (topic, message) => {
+      let object = visualizationObjects.get(topic)
+      if (!(object?.geometry instanceof PointCloudHistory)) {
+        if (object) removeVisualization(topic)
+        const material = createCloudPointsMaterial({ sizeAttenuation: true })
+        material.size = Number(displayConfigs.get(topic)?.pointSize) || cloudDefaults.pointSize
+        setCloudOpacity(material, 0.8)
+        object = new THREE.Points(new PointCloudHistory(), material)
+        object.userData = { topic, messageType: 'sensor_msgs/msg/PointCloud2', fixedFrameApplied: true }
+        scene.add(object)
+        visualizationObjects.set(topic, object)
+      }
+      const history = object.geometry
+      try {
+        history.append(message, fixedFrameId, tfBuffer, pointCloudSampleStep(topic))
+        object.userData.pointCount = history.drawRange.count
+        const notice = history.missingFrames ? `点云序号缺失 ${history.missingFrames} 帧`
+          : history.overwritten ? '已达上限，滚动保留最近的点'
+            : history.drawRange.count ? '' : '等待新增点'
+        setDisplayStatus(topic, '', notice)
+      } catch (error) {
+        // A bad delta must not erase a valid map.
+        setDisplayStatus(topic, error.message || '增量点云解码失败')
+      }
     }
 
     const updateDecodedPointCloud = (topic, message, decoded) => {
-      pointCloudUpdateCount++
+      if (decoded?.empty) {
+        removeVisualization(topic)
+        setDisplayStatus(topic, '', '当前帧无点')
+        return
+      }
       if (!decoded || decoded.error || decoded.pointCount <= 0) {
         removeVisualization(topic)
         setDisplayStatus(topic, decoded?.error || '点云为空或数据格式无效')
@@ -1965,18 +1995,10 @@ export default {
 
       const displayConfig = displayConfigs.get(topic) || {}
       const renderStyle = displayConfig.renderStyle === 'boxes' ? 'boxes' : 'points'
-      const opacity = persistentSettings.pointcloud.opacity ?? 1.0
+      pointCloudUpdateCount++
       const positions = decoded.positions
       const pointsProcessed = decoded.pointCount
       const sampleStep = pointCloudSampleStep(topic)
-      const box = pointCloudBounds(decoded)
-      const size = box
-        ? Math.max(
-            box.max.x - box.min.x,
-            box.max.y - box.min.y,
-            box.max.z - box.min.z
-          )
-        : 1
       let visualization = visualizationObjects.get(topic)
 
       if (renderStyle === 'points') {
@@ -1992,7 +2014,7 @@ export default {
             'position',
             new THREE.BufferAttribute(new Float32Array(capacity * 3), 3).setUsage(THREE.DynamicDrawUsage)
           )
-          const material = createHeightColoredPointsMaterial({
+          const material = createCloudPointsMaterial({
             sizeAttenuation: true
           })
           visualization = new THREE.Points(geometry, material)
@@ -2006,15 +2028,9 @@ export default {
         positionAttribute.needsUpdate = true
         visualization.geometry.setDrawRange(0, pointsProcessed)
         applyDecodedBounds(visualization.geometry, decoded)
-        visualization.material.size = displayConfig.pointSize ||
-          persistentSettings.pointcloud.pointSize ||
-          Math.max(0.06, size / 300)
-        updatePointCloudMaterial(visualization.material, opacity)
+        visualization.material.size = Number(displayConfig.pointSize) || cloudDefaults.pointSize
       } else {
-        const configuredBoxSize = Number(displayConfig.boxSize)
-        const boxSize = Number.isFinite(configuredBoxSize) && configuredBoxSize > 0
-          ? configuredBoxSize
-          : 0.1
+        const boxSize = displayConfig.boxSize || cloudDefaults.boxSize
         const canReuse = visualization?.isInstancedMesh &&
           visualization.userData?.renderStyle === 'boxes' &&
           visualization.userData?.pointCapacity >= pointsProcessed &&
@@ -2024,7 +2040,7 @@ export default {
           if (visualization) removeVisualization(topic)
           const capacity = pointCloudCapacity(pointsProcessed)
           const geometry = new THREE.BoxGeometry(boxSize, boxSize, boxSize)
-          const material = createHeightColoredBoxesMaterial({ color: 0xffffff })
+          const material = createCloudBoxesMaterial({ color: 0xffffff })
           visualization = new THREE.InstancedMesh(geometry, material, capacity)
           visualization.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
           visualization.userData.pointCapacity = capacity
@@ -2045,7 +2061,6 @@ export default {
           visualization.setMatrixAt(index, instanceMatrix)
         }
         visualization.instanceMatrix.needsUpdate = true
-        updatePointCloudMaterial(visualization.material, opacity)
         visualization.boundingBox = pointCloudBounds(decoded, boxSize / 2)
         if (visualization.boundingBox) {
           const center = visualization.boundingBox.getCenter(new THREE.Vector3())
@@ -2067,260 +2082,26 @@ export default {
         originalMessage: pointCloudTransformMessage(message),
         decodedPointCloud: decoded
       }
+      updateSnapshotChannels(visualization, decoded)
+      setCloudOpacity(visualization.material, 0.8)
       resetPointCloudTransform(visualization)
-      visualization.visible = persistentSettings.laser.showLaserPoints !== undefined
-        ? persistentSettings.laser.showLaserPoints
-        : true
-      setDisplayStatus(topic)
-
+      // applyFixedFrame reports status and computes the range in the fixed frame.
       if (pointCloudUpdateCount <= 3) {
         systemMessage.success(`成功显示点云 ${topic}: ${pointsProcessed} 个点`)
       }
     }
 
+    // Use the same decoder and geometry reuse on browsers without workers.
     const updatePointCloud = (topic, message) => {
-      pointCloudUpdateCount++
-
-      // 只在前几次或每100次更新时记录详细信息
-      const shouldLog = pointCloudUpdateCount <= 3 || pointCloudUpdateCount % 100 === 0
-
-      if (shouldLog) {
-        // debugLog(`Updating point cloud for ${topic} (update #${pointCloudUpdateCount})`)
-      }
-      
       try {
-        // 移除旧的点云
-        removeVisualization(topic)
-        if (message?.error) {
-          setDisplayStatus(topic, String(message.error))
-          return
-        }
-        
-        // 创建新的点云几何体
-        const geometry = new THREE.BufferGeometry()
-        const positions = []
-        
-        let pointsProcessed = 0
-        
-        // 解析点云数据
-        if (message && typeof message === 'object') {
-          if (shouldLog) {
-            // debugLog('Processing PointCloud2 message')
-            debugLog('Fields:', message.fields)
-            debugLog('Width:', message.width, 'Height:', message.height, 'Point step:', message.point_step)
-          }
-          
-          // 如果是 PointCloud2 格式
-          if (message.fields && message.data) {
-            let dataArray = message.data
-
-            if (!(dataArray instanceof Uint8Array)) {
-              dataArray = new Uint8Array(dataArray)
-            }
-            
-            const width = message.width || 1
-            const height = message.height || 1
-            const pointStep = message.point_step || 16
-            const rowStep = message.row_step || width * pointStep
-            const totalPoints = width * height
-            const littleEndian = message.is_bigendian !== true
-            const dataView = new DataView(dataArray.buffer, dataArray.byteOffset, dataArray.byteLength)
-            
-            if (shouldLog) debugLog(`Processing ${totalPoints} points with step ${pointStep}`)
-
-            // 查找XYZ字段的偏移量
-            let xOffset = 0, yOffset = 4, zOffset = 8
-            if (message.fields && Array.isArray(message.fields)) {
-              message.fields.forEach(field => {
-                if (shouldLog) debugLog(`Field: ${field.name}, offset: ${field.offset}, datatype: ${field.datatype}`)
-                if (field.name === 'x') xOffset = field.offset
-                else if (field.name === 'y') yOffset = field.offset
-                else if (field.name === 'z') zOffset = field.offset
-              })
-            }
-
-            if (shouldLog) debugLog(`Using offsets - X: ${xOffset}, Y: ${yOffset}, Z: ${zOffset}`)
-            
-            // 解析完整点云。不要只取开头一段，否则地图会像被截断。
-            const sampleStep = pointCloudSampleStep(topic)
-            const hasUsableRowStep = !message.sampled && height > 1 && rowStep >= width * pointStep
-
-            for (let i = 0; i < totalPoints; i += sampleStep) {
-              const row = Math.floor(i / width)
-              const col = i % width
-              const byteIndex = hasUsableRowStep
-                ? row * rowStep + col * pointStep
-                : i * pointStep
-              
-              if (byteIndex + Math.max(xOffset, yOffset, zOffset) + 4 <= dataArray.length) {
-                try {
-                  // 读取XYZ坐标（PointCloud2 常见为32位浮点数）
-                  const x = dataView.getFloat32(byteIndex + xOffset, littleEndian)
-                  const y = dataView.getFloat32(byteIndex + yOffset, littleEndian)
-                  const z = dataView.getFloat32(byteIndex + zOffset, littleEndian)
-                  
-                  // 验证坐标值
-                  if (!isNaN(x) && !isNaN(y) && !isNaN(z) &&
-                      isFinite(x) && isFinite(y) && isFinite(z) &&
-                      Math.abs(x) < 1000 && Math.abs(y) < 1000 && Math.abs(z) < 1000) {
-
-                    // ROS坐标系转换到Three.js坐标系
-                    // ROS: X前，Y左，Z上 -> Three.js: X右，Y上，Z前
-                    // 转换：ROS(x,y,z) -> Three.js(x,y,z) 保持不变，因为我们已经旋转了坐标轴
-                    positions.push(x, y, z)
-                    pointsProcessed++
-                  }
-                } catch (parseError) {
-                  // 忽略单个点的解析错误
-                }
-              }
-            }
-            
-            if (shouldLog) debugLog(`Successfully processed ${pointsProcessed} points out of ${totalPoints} (sample step: ${sampleStep})`)
-          }
-          // 如果是简单的点数组格式
-          else if (Array.isArray(message.points)) {
-            if (shouldLog) debugLog('Processing points array format')
-            const sampleStep = pointCloudSampleStep(topic)
-            for (let i = 0; i < Math.min(message.points.length, 5000); i += sampleStep) {
-              const point = message.points[i]
-              if (point && typeof point === 'object') {
-                const x = point.x || 0
-                const y = point.y || 0
-                const z = point.z || 0
-                
-                positions.push(x, y, z)
-                pointsProcessed++
-              }
-            }
-          }
-        }
-        
-        // 空数据或解析失败必须显式失败，不能伪造点云误导用户。
-        if (pointsProcessed === 0) {
-          geometry.dispose()
-          removeVisualization(topic)
-          setDisplayStatus(topic, '点云为空或数据格式无效')
-          return
-        }
-        
-        // 创建点云对象
-        if (positions.length > 0) {
-          geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-          
-          // 计算边界框以调整点的大小
-          geometry.computeBoundingBox()
-          const box = geometry.boundingBox
-          const size = Math.max(
-            box.max.x - box.min.x,
-            box.max.y - box.min.y,
-            box.max.z - box.min.z
-          )
-          
-          // 每个 Display 可以独立选择高性能点片或真实三维体素。
-          const displayConfig = displayConfigs.get(topic) || {}
-          const renderStyle = displayConfig.renderStyle === 'boxes' ? 'boxes' : 'points'
-          const opacity = persistentSettings.pointcloud.opacity ?? 1.0
-          let visualization
-
-          if (renderStyle === 'boxes') {
-            const configuredBoxSize = Number(displayConfig.boxSize)
-            const boxSize = Number.isFinite(configuredBoxSize) && configuredBoxSize > 0
-              ? configuredBoxSize
-              : 0.1
-            const boxGeometry = new THREE.BoxGeometry(boxSize, boxSize, boxSize)
-            // RViz 的体素颜色接近无光照的原色显示。MeshBasicMaterial
-            // 避免背光面被场景灯光压暗，同时保留立方体深度和遮挡。
-            const boxMaterial = createHeightColoredBoxesMaterial({
-              color: 0xffffff,
-              opacity,
-              transparent: opacity < 1.0,
-              depthWrite: opacity >= 1.0
-            })
-            const boxes = new THREE.InstancedMesh(boxGeometry, boxMaterial, pointsProcessed)
-            const instanceMatrix = new THREE.Matrix4()
-
-            for (let i = 0; i < pointsProcessed; i++) {
-              const offset = i * 3
-              instanceMatrix.makeTranslation(
-                positions[offset],
-                positions[offset + 1],
-                positions[offset + 2]
-              )
-              boxes.setMatrixAt(i, instanceMatrix)
-            }
-
-            boxes.instanceMatrix.needsUpdate = true
-            boxes.computeBoundingBox()
-            boxes.computeBoundingSphere()
-            geometry.dispose()
-            visualization = boxes
-          } else {
-            const material = createHeightColoredPointsMaterial({
-              size: displayConfig.pointSize || persistentSettings.pointcloud.pointSize || Math.max(0.06, size / 300),
-              sizeAttenuation: true,
-              opacity,
-              transparent: opacity < 1.0
-            })
-            visualization = new THREE.Points(geometry, material)
-          }
-
-          visualization.userData = {
-            topic,
-            messageType: 'sensor_msgs/msg/PointCloud2',
-            renderStyle,
-            pointCount: pointsProcessed,
-            sampleStep: pointCloudSampleStep(topic),
-            originalMessage: message
-          }
-
-          // 根据激光设置决定是否显示点云（当作为3D激光时）
-          visualization.visible = persistentSettings.laser.showLaserPoints !== undefined
-            ? persistentSettings.laser.showLaserPoints
-            : true
-
-          scene.add(visualization)
-          visualizationObjects.set(topic, visualization)
-          
-          // 只在首次或特殊情况下调整相机视角，避免频繁变化
-          // Keep the startup camera at the configured default view.
-          // Users can still press F to fit the point cloud explicitly.
-          
-          if (shouldLog) {
-            debugLog(`✅ Added ${renderStyle} point cloud with ${pointsProcessed} points`)
-            debugLog('Bounding box:', box)
-          }
-
-          // 只在首次显示成功消息
-          if (pointCloudUpdateCount <= 3) {
-            systemMessage.success(`成功显示点云 ${topic}: ${pointsProcessed} 个点`)
-          }
-        } else {
-          console.warn('No positions to create point cloud')
-          systemMessage.warning(`点云 ${topic} 没有有效的位置数据`)
-        }
-        
+        const decoded = decodePointCloudMessage(message, { sampleStep: pointCloudSampleStep(topic) })
+        updateDecodedPointCloud(topic, message, decoded)
       } catch (error) {
-        console.error('Error updating point cloud:', error)
-        systemMessage.error(`点云更新失败: ${error.message}`)
-        
-        // 创建错误指示器
-        const geometry = new THREE.BoxGeometry(2, 2, 2)
-        const material = new THREE.MeshBasicMaterial({ 
-          color: 0xff0000,
-          wireframe: true
-        })
-        const errorBox = new THREE.Mesh(geometry, material)
-        errorBox.userData = { topic, error: true, errorMessage: error.message }
-        errorBox.position.set(0, 0, 1)
-        
-        scene.add(errorBox)
-        visualizationObjects.set(topic, errorBox)
-        
-        debugLog('Added error indicator box')
+        removeVisualization(topic)
+        setDisplayStatus(topic, error.message || '点云解码失败')
       }
     }
-    
+
     const updateLaserScan = (topic, message) => {
       // debugLog(`[LaserScan] 开始处理激光雷达数据 for ${topic}`)
 
@@ -2372,7 +2153,6 @@ export default {
 
       const geometry = new THREE.BufferGeometry()
       const positions = []
-      const colors = []
 
       try {
         // 解析激光雷达数据
@@ -2455,18 +2235,6 @@ export default {
               maxX = Math.max(maxX, x)
               minY = Math.min(minY, y)
               maxY = Math.max(maxY, y)
-
-
-              // 改进的颜色方案：更明显的颜色，基于距离
-              const normalizedRange = Math.min(Math.max((range - rangeMin) / (rangeMax - rangeMin), 0), 1)
-
-              // 方案1：简单的红绿渐变（近红远绿）
-              const red = 1.0 - normalizedRange  // 近距离红色
-              const green = normalizedRange      // 远距离绿色
-              const blue = 0.2                   // 固定蓝色分量
-
-              colors.push(red, green, blue)
-
               validPoints++
             }
           }
@@ -2539,12 +2307,9 @@ export default {
         }
 
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-        geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
 
-        // 创建激光点对象，应用持久化设置
         const pointMaterial = new THREE.PointsMaterial({
-          size: persistentSettings.laser.pointSize || 0.15,
-          vertexColors: persistentSettings.laser.showIntensity,
+          size: 0.15,
           sizeAttenuation: false,  // 不根据距离缩放，保持固定大小
           alphaTest: 0.5
         })
@@ -2556,7 +2321,6 @@ export default {
           type: 'laser_points',
           pointCount: positions.length / 3
         }
-        laserPoints.visible = persistentSettings.laser.showLaserPoints
 
         // 创建激光连线对象
         const lineGeometry = new THREE.BufferGeometry()
@@ -2584,7 +2348,6 @@ export default {
           type: 'laser_lines',
           pointCount: positions.length / 3
         }
-        laserLines.visible = persistentSettings.laser.showLaserLines
 
         scene.add(laserPoints)
         scene.add(laserLines)
@@ -2812,6 +2575,7 @@ export default {
     const disposeSceneObject = object => {
       const resources = new Set()
       object.traverse(child => {
+        if (child.isInstancedMesh) resources.add(child)
         if (child.geometry) resources.add(child.geometry)
         if (child.shadow) resources.add(child.shadow)
         const materials = Array.isArray(child.material) ? child.material : [child.material]
@@ -3285,7 +3049,13 @@ export default {
 
     // 导航工具相关方法
     const setFixedFrame = (frameId) => {
-      fixedFrameId = frameId || 'map'
+      const nextFrame = frameId || 'map'
+      if (nextFrame !== fixedFrameId) {
+        visualizationObjects.forEach((object, topic) => {
+          if (object.geometry instanceof PointCloudHistory) clearPointCloud(topic)
+        })
+      }
+      fixedFrameId = nextFrame
       followFrameTracker.reset()
       applyFollowFrame()
       scheduleTransformRefresh()
@@ -3638,143 +3408,27 @@ export default {
     const updateSettings = (settings) => {
       debugLog('更新3D场景设置:', settings)
 
-      // 首先保存设置到持久化存储
-      if (settings.type && persistentSettings[settings.type]) {
-        Object.assign(persistentSettings[settings.type], settings)
-      }
-
       switch (settings.type) {
-        case 'laser':
-          // 更新激光雷达设置
-          visualizationObjects.forEach((object) => {
-            // 2D激光雷达设置
-            if (object.userData?.messageType === 'sensor_msgs/msg/LaserScan') {
-              // 激光点显示/隐藏
-              if (settings.showLaserPoints !== undefined && object.userData?.type === 'laser_points') {
-                object.visible = settings.showLaserPoints
-              }
-              // 激光连线显示/隐藏
-              if (settings.showLaserLines !== undefined && object.userData?.type === 'laser_lines') {
-                object.visible = settings.showLaserLines
-              }
-              // 点大小调整
-              if (settings.pointSize !== undefined && object.material && object.userData?.type === 'laser_points') {
-                object.material.size = settings.pointSize
-                object.material.needsUpdate = true
-              }
-              // 强度显示
-              if (settings.showIntensity !== undefined && object.material && object.userData?.type === 'laser_points') {
-                // 直接创建新材质以确保vertexColors变化生效
-                const oldMaterial = object.material
-                const newMaterial = new THREE.PointsMaterial({
-                  size: oldMaterial.size,
-                  vertexColors: settings.showIntensity,
-                  sizeAttenuation: oldMaterial.sizeAttenuation,
-                  alphaTest: oldMaterial.alphaTest
-                })
-                object.material = newMaterial
-                oldMaterial.dispose()
-              }
-            }
-            // 3D点云激光设置
-            else if (object.userData?.messageType === 'sensor_msgs/msg/PointCloud2') {
-              // 激光点显示/隐藏（对3D点云生效）
-              if (settings.showLaserPoints !== undefined) {
-                object.visible = settings.showLaserPoints
-              }
-              // 强度显示（对3D点云生效）
-              if (settings.showIntensity !== undefined && object.isPoints && object.material) {
-                const oldMaterial = object.material
-                const newMaterial = createHeightColoredPointsMaterial({
-                  size: oldMaterial.size,
-                  sizeAttenuation: oldMaterial.sizeAttenuation,
-                  opacity: oldMaterial.opacity,
-                  transparent: oldMaterial.transparent,
-                  depthWrite: oldMaterial.depthWrite
-                })
-                object.material = newMaterial
-                oldMaterial.dispose()
-              }
-            }
-          })
-          debugLog('激光雷达设置已更新:', settings)
-          break
-
-        case 'pointcloud':
-          // 更新点云设置
-          visualizationObjects.forEach((object) => {
-            if (object.userData?.messageType === 'sensor_msgs/msg/PointCloud2') {
-              if (settings.pointSize !== undefined && object.isPoints && object.material) {
-                object.material.size = settings.pointSize
-                object.material.needsUpdate = true
-              }
-              if (settings.opacity !== undefined && object.material) {
-                object.material.opacity = settings.opacity
-                object.material.transparent = settings.opacity < 1.0
-                object.material.needsUpdate = true
-              }
-              if (settings.showIntensity !== undefined && object.isPoints && object.material) {
-                const oldMaterial = object.material
-                const newMaterial = createHeightColoredPointsMaterial({
-                  size: oldMaterial.size,
-                  sizeAttenuation: oldMaterial.sizeAttenuation,
-                  opacity: oldMaterial.opacity,
-                  transparent: oldMaterial.transparent,
-                  depthWrite: oldMaterial.depthWrite
-                })
-                object.material = newMaterial
-                oldMaterial.dispose()
-              }
-            }
-          })
-          debugLog('点云设置已更新:', settings)
-          break
-          
-        case 'map':
-          // 更新地图设置
-          if (settings.showMap !== undefined && mapMesh.value) {
-            mapMesh.value.visible = settings.showMap
-          }
-          if (settings.opacity !== undefined && mapMesh.value) {
-            mapMesh.value.material.opacity = settings.opacity
-            mapMesh.value.material.transparent = settings.opacity < 1.0
-            mapMesh.value.material.needsUpdate = true
-          }
-          if (settings.action === 'reset') {
-            // 重置地图视图
-            resetCamera()
-          }
-          if (settings.action === 'center') {
-            // 居中显示地图
-            if (mapMesh.value) {
-              const position = mapMesh.value.position
-              camera.position.set(position.x, position.y, position.z + 10)
-              camera.lookAt(position)
-            }
-          }
-          debugLog('地图设置已更新:', settings)
-          break
-
         case 'position':
           // 更新位置显示设置
           if (settings.showRobotModel !== undefined) {
             setRobotModelVisible(settings.showRobotModel)
           }
           if (settings.showTrajectory !== undefined) {
-            persistentSettings.position.showTrajectory = settings.showTrajectory === true
+            positionSettings.showTrajectory = settings.showTrajectory === true
             const trajectoryLine = scene?.children.find(
               child => child.userData?.type === 'global_trajectory'
             )
             if (trajectoryLine) {
-              trajectoryLine.visible = persistentSettings.position.showTrajectory
-            } else if (persistentSettings.position.showTrajectory) {
+              trajectoryLine.visible = positionSettings.showTrajectory
+            } else if (positionSettings.showTrajectory) {
               updateGlobalTrajectory()
             }
           }
           if (settings.trajectoryLength !== undefined) {
             // 更新轨迹长度（夹取到10~100）
             const clamped = Math.max(10, Math.min(100, settings.trajectoryLength))
-            persistentSettings.position.trajectoryLength = clamped
+            positionSettings.trajectoryLength = clamped
             updateTrajectoryLength(clamped)
           }
           debugLog('位置设置已更新:', settings)
@@ -3796,16 +3450,6 @@ export default {
           }
           if (settings.camera) {
             applyCameraState(settings.camera)
-          }
-          break
-          
-        case 'trajectory':
-          // 更新轨迹长度设置（从控制面板单独通道传入）
-          if (settings.trajectoryLength !== undefined) {
-            const clamped = Math.max(10, Math.min(100, settings.trajectoryLength))
-            persistentSettings.position.trajectoryLength = clamped
-            updateTrajectoryLength(clamped)
-            debugLog('更新轨迹长度:', clamped)
           }
           break
       }
@@ -4260,7 +3904,6 @@ export default {
         })
         
         const mesh = new THREE.Mesh(geometry, material)
-        mapMesh.value = mesh  // 存储到reactive变量中
         
         // 计算地图在世界坐标系中的真实尺寸
         const mapWidthMeters = width * mapConfig.resolution
@@ -4429,14 +4072,14 @@ export default {
         // InstancedMesh 的完整边界框保存在对象上，普通点云保存在几何体上。
         if (pointCloud.isInstancedMesh) {
           pointCloud.computeBoundingBox()
-        } else {
+        } else if (!pointCloud.geometry.boundingBox) {
           pointCloud.geometry.computeBoundingBox()
         }
         const localBox = pointCloud.isInstancedMesh
           ? pointCloud.boundingBox
           : pointCloud.geometry.boundingBox
         
-        if (!localBox) return
+        if (!localBox || localBox.isEmpty()) return
         pointCloud.updateMatrixWorld(true)
         const box = localBox.clone().applyMatrix4(pointCloud.matrixWorld)
         
@@ -4627,8 +4270,6 @@ export default {
       activeToolLabel,
       toolHint,
       followFrameHint,
-      mapMesh,
-      mapTexture,
       navigationPointer,
       cancelNavigationSelection,
       handleResize: onWindowResize,
@@ -4647,6 +4288,7 @@ export default {
       subscribeToRosTopic,
       subscribeToDefaultVisualizationTopics,
       refreshPointClouds,
+      clearPointCloud,
       unsubscribeFromRosTopic,
       updateVisualization,
       removeVisualization,

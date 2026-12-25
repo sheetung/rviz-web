@@ -42,6 +42,19 @@ int main() {
   for (int i = 0; i < 20; ++i) box.data("/topic" + std::to_string(i), first, active);
   unsigned count = 0; while (box.pop()) ++count;
   check(count == 8, "data queue bounded");
+  Outbox deltas;
+  deltas.data("/pc", first, active, true);
+  deltas.data("/odom", first, active);
+  deltas.data("/pc", latest, active, true);
+  deltas.data("/odom", latest, active);
+  deltas.control(ack);
+  check(deltas.pop() == ack && deltas.pop() == first && deltas.pop() == latest &&
+        deltas.pop() == latest && !deltas.pop(), "incremental FIFO and latest snapshots coexist");
+  deltas.data("/pc", first, active, true);
+  for (unsigned i = 0; i < cloud_burst_depth; ++i) deltas.data("/pc", latest, active, true);
+  check(deltas.stats()["evicted_frames"].asUInt64() == 1 && deltas.pop() == latest, "bounded delta history");
+  deltas.erase("/pc");
+  check(!deltas.pop() && deltas.stats()["data_bytes"].asUInt64() == 0, "unsubscribe clears full delta queue");
   active->store(false);
   check(!box.data("/old", first, active) && !box.pop(), "cancelled subscription cannot enqueue");
   for (unsigned i = 0; i < 32; ++i) check(box.control(ack), "control capacity");

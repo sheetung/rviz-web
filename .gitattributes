@@ -1,6 +1,7 @@
 *.sh text eol=lf
 *.bash text eol=lf
 config/*.env text eol=lf
+*.cloudtrace text eol=lf
 .node-version text eol=lf
 .npm-version text eol=lf
 backend/VERSION text eol=lf

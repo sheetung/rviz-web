@@ -37,5 +37,5 @@ export function webAccess(access) {
       res.writeHead(403).end('Forbidden')
     })
   }
-  return { name: 'rvizweb-access', configureServer: configure, configurePreviewServer: configure }
+  return { name: 'cloudtrace-access', configureServer: configure, configurePreviewServer: configure }
 }

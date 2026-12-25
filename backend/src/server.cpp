@@ -19,12 +19,21 @@ namespace http = beast::http;
 namespace ws = beast::websocket;
 using tcp = net::ip::tcp;
 using Clock = std::chrono::steady_clock;
+// Reserve bounded space for HTTP requests even with all WebSockets in use.
+constexpr unsigned max_websockets = 16;
+constexpr unsigned max_connections = max_websockets + 8;
+struct ConnectionCounts {
+  std::atomic_uint total{0};
+  std::atomic_uint websockets{0};
+};
+
 struct Subscription {
   std::shared_ptr<std::atomic_bool> active;
   std::shared_ptr<void> handle;
   std::string type;
   std::string reliability;
   std::string durability;
+  bool incremental;
 };
 
 bool topic_allowed(const std::string& topic, bool publishing = false) {
@@ -43,12 +52,13 @@ bool topic_allowed(const std::string& topic, bool publishing = false) {
 class Session : public std::enable_shared_from_this<Session> {
  public:
   Session(tcp::socket socket, std::shared_ptr<RosAdapter> adapter,
-          std::vector<std::string> origins, std::shared_ptr<std::atomic_uint> clients)
+          std::vector<std::string> origins, std::shared_ptr<ConnectionCounts> clients)
     : socket_(std::move(socket)), adapter_(std::move(adapter)), origins_(std::move(origins)),
-      clients_(std::move(clients)), write_timer_(socket_.get_executor()) { ++*clients_; }
+      clients_(std::move(clients)), write_timer_(socket_.get_executor()) { ++clients_->total; }
   ~Session() {
     for (auto& [topic, sub] : subscriptions_) sub.active->store(false);
-    --*clients_;
+    if (websocket_slot_) --clients_->websockets;
+    --clients_->total;
   }
   void start() {
     parser_.body_limit(1024);
@@ -118,6 +128,17 @@ class Session : public std::enable_shared_from_this<Session> {
       return respond(http::status::method_not_allowed, error);
     }
     if (request.target() == "/ws/v2/ros" && ws::is_upgrade(request)) {
+      // Count pending handshakes too. The session owns the slot even on a failed upgrade.
+      if (clients_->websockets.fetch_add(1) >= max_websockets) {
+        --clients_->websockets;
+        Json::Value error; error["error"] = "websocket_limit";
+        return respond(http::status::too_many_requests, error);
+      }
+      websocket_slot_ = true;
+      // A fragmented topic list must not wait for a delayed ACK between
+      // WebSocket writes. This is a latency hint, not a handshake requirement.
+      beast::error_code ignored;
+      beast::get_lowest_layer(socket_).socket().set_option(tcp::no_delay(true), ignored);
       beast::get_lowest_layer(socket_).expires_never();
       auto timeout = ws::stream_base::timeout::suggested(beast::role_type::server);
       timeout.handshake_timeout = std::chrono::seconds(10);
@@ -139,8 +160,9 @@ class Session : public std::enable_shared_from_this<Session> {
       Json::Value body;
       if (request.target() == "/api/v2/ros/health") {
         body = capabilities(adapter_->middleware());
-        body["ready"] = adapter_->ready();
-        return respond(adapter_->ready() ? http::status::ok : http::status::service_unavailable, body);
+        const bool ready = adapter_->ready();
+        body["ready"] = ready;
+        return respond(ready ? http::status::ok : http::status::service_unavailable, body);
       }
       if (request.target() == "/api/v2/ros/capabilities") return respond(http::status::ok, capabilities(adapter_->middleware()));
       if (request.target() == "/api/v2/ros/metrics") {
@@ -213,7 +235,7 @@ class Session : public std::enable_shared_from_this<Session> {
         result["subscriptions"] = Json::UInt64(subscriptions_.size());
         result["publishers"] = Json::UInt64(publishers_.size());
         result["pending_publications"] = Json::UInt64(publications_.size());
-        result["connections"] = clients_->load();
+        result["connections"] = clients_->websockets.load();
       }
       else if (method == "topics.subscribe" || method == "topics.unsubscribe") {
         if (!params["topic"].isString()) throw std::invalid_argument("topic must be a string");
@@ -248,17 +270,22 @@ class Session : public std::enable_shared_from_this<Session> {
           if (durability != "auto" && durability != "volatile" && durability != "transient_local")
             throw std::invalid_argument("Unsupported durability");
           const auto reliability = params.get("reliability", "auto").asString();
+          const auto delivery = params.get("incremental", false);
+          if (!delivery.isBool() || (delivery.asBool() && type != "sensor_msgs/msg/PointCloud2"))
+            throw std::invalid_argument("incremental is a boolean option for PointCloud2 only");
+          const bool incremental = delivery.asBool();
           auto found = subscriptions_.find(topic);
           if (found != subscriptions_.end()) {
-            if (found->second.type != type || found->second.reliability != reliability || found->second.durability != durability)
-              throw std::invalid_argument("Unsubscribe before changing type or QoS");
+            if (found->second.type != type || found->second.reliability != reliability || found->second.durability != durability ||
+                found->second.incremental != incremental)
+              throw std::invalid_argument("Unsubscribe before changing type, QoS or delivery mode");
           } else {
             if (subscriptions_.size() >= 32) throw std::invalid_argument("Subscription limit reached");
             auto active = std::make_shared<std::atomic_bool>(true);
             const std::weak_ptr<Session> weak = shared_from_this();
-            auto handle = adapter_->subscribe(topic, type, reliability, durability, [weak, active, topic](FramePtr frame) {
+            auto handle = adapter_->subscribe(topic, type, reliability, durability, [weak, active, topic, incremental](FramePtr frame) {
               auto self = weak.lock();
-              if (!self || !self->outbox_.data(topic, std::move(frame), active)) return;
+              if (!self || !self->outbox_.data(topic, std::move(frame), active, incremental)) return;
               // Only one notification may wait in Asio; payloads stay in the bounded outbox.
               if (self->wake_pending_.exchange(true)) return;
               net::post(self->socket_.get_executor(), [self] {
@@ -266,7 +293,7 @@ class Session : public std::enable_shared_from_this<Session> {
                 self->write();
               });
             });
-            subscriptions_.emplace(topic, Subscription{active, std::move(handle), type, reliability, durability});
+            subscriptions_.emplace(topic, Subscription{active, std::move(handle), type, reliability, durability, incremental});
           }
         }
         result["topic"] = topic;
@@ -429,7 +456,8 @@ class Session : public std::enable_shared_from_this<Session> {
   ws::stream<beast::tcp_stream> socket_;
   std::shared_ptr<RosAdapter> adapter_;
   std::vector<std::string> origins_;
-  std::shared_ptr<std::atomic_uint> clients_;
+  std::shared_ptr<ConnectionCounts> clients_;
+  bool websocket_slot_ = false;
   net::steady_timer write_timer_;
   uint64_t write_generation_ = 0;
   http::request_parser<http::string_body> parser_;
@@ -452,11 +480,11 @@ class Listener : public std::enable_shared_from_this<Listener> {
  public:
   Listener(net::io_context& io, std::shared_ptr<RosAdapter> adapter, const tcp::endpoint& endpoint,
            std::vector<std::string> origins)
-    : acceptor_(io), retry_(io), adapter_(std::move(adapter)), origins_(std::move(origins)), clients_(std::make_shared<std::atomic_uint>(0)) {
+    : acceptor_(io), retry_(io), adapter_(std::move(adapter)), origins_(std::move(origins)) {
     acceptor_.open(endpoint.protocol());
     acceptor_.set_option(net::socket_base::reuse_address(true));
     acceptor_.bind(endpoint);
-    acceptor_.listen(16);
+    acceptor_.listen(max_connections);
   }
   void accept() {
     acceptor_.async_accept([self = shared_from_this()](beast::error_code error, tcp::socket socket) {
@@ -468,7 +496,7 @@ class Listener : public std::enable_shared_from_this<Listener> {
         });
         return;
       }
-      if (self->clients_->load() < 16)
+      if (self->clients_->total.load() < max_connections)
         std::make_shared<Session>(std::move(socket), self->adapter_, self->origins_, self->clients_)->start();
       self->accept();
     });
@@ -478,7 +506,7 @@ class Listener : public std::enable_shared_from_this<Listener> {
   net::steady_timer retry_;
   std::shared_ptr<RosAdapter> adapter_;
   std::vector<std::string> origins_;
-  std::shared_ptr<std::atomic_uint> clients_;
+  std::shared_ptr<ConnectionCounts> clients_ = std::make_shared<ConnectionCounts>();
 };
 void listen(net::io_context& io, std::shared_ptr<RosAdapter> adapter,
             const std::string& address, uint16_t port, const std::vector<std::string>& origins) {

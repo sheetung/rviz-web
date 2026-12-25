@@ -44,6 +44,30 @@ const harness = async run => {
   finally { store.disconnect(); await flush(); for (const name of names) globalThis[name] = originals[name] }
 }
 
+test('panels share in-flight discovery but refresh and reconnect start new lookups', () => harness(async ({ store, sockets, timer }) => {
+  await store.connect()
+  const first = sockets[0]
+  first.ready()
+  const panels = [store.getTopics(), store.getTopics()]
+  assert.equal(first.sent.filter(request => request.method === 'topics.list').length, 1)
+  const topics = [{ name: '/mavros/state', message_type: 'mavros_msgs/msg/State' }]
+  first.reply(first.last('topics.list'), { topics })
+  assert.deepEqual(await Promise.all(panels), [topics, topics])
+  const pending = store.getTopics()
+  assert.equal(first.sent.filter(request => request.method === 'topics.list').length, 2)
+  first.onclose({ code: 1006 })
+  timer(25)
+  const second = sockets[1]
+  second.ready()
+  const next = store.getTopics()
+  assert.deepEqual(await pending, [])
+  const joined = store.getTopics()
+  assert.equal(second.sent.filter(request => request.method === 'topics.list').length, 1)
+  second.reply(second.last('topics.list'), { topics: [{ name: '/new' }] })
+  assert.deepEqual(await next, [{ name: '/new' }])
+  assert.deepEqual(await joined, await next)
+}))
+
 test('a display registered before hello survives reconnect; removed displays do not replay', () => harness(async ({ store, sockets }) => {
   const scope = effectScope()
   const client = scope.run(useRosClient)
@@ -183,4 +207,35 @@ test('publish waits for submitted acknowledgement and blocks a concurrent duplic
   socket.reply(socket.last('topics.publish'), { status: 'submitted', execution: 'unknown' })
   assert.equal(await command, true)
   assert.deepEqual(store.publishingTopics, [])
+}))
+
+test('point cloud consumers share ordered delivery only while requested, including across reconnect', () => harness(async ({ store, sockets, timer }) => {
+  await store.connect()
+  const socket = sockets[0]
+  socket.ready()
+  const topic = '/deltas'
+  const type = 'sensor_msgs/msg/PointCloud2'
+  const chart = [], cloud = []
+  const history = msg => cloud.push(msg.x)
+  store.subscribeTopic(topic, type, msg => chart.push(msg.x))
+  assert.equal(socket.last('topics.subscribe').params.incremental, undefined)
+  socket.reply(socket.last('topics.subscribe')); await flush()
+  store.subscribeTopic(topic, type, history, { incremental: true })
+  socket.reply(socket.last('topics.unsubscribe')); await flush()
+  assert.equal(socket.last('topics.subscribe').params.incremental, true)
+  socket.reply(socket.last('topics.subscribe')); await flush()
+  socket.onclose({ code: 1006 })
+  timer(25)
+  const next = sockets[1]
+  next.ready()
+  assert.equal(next.last('topics.subscribe').params.incremental, true)
+  next.reply(next.last('topics.subscribe')); await flush()
+  next.receive({ version: 2, op: 'publish', topic, msg: { x: 1 } })
+  store.unsubscribeTopic(topic, history)
+  next.reply(next.last('topics.unsubscribe')); await flush()
+  assert.equal(next.last('topics.subscribe').params.incremental, undefined)
+  next.reply(next.last('topics.subscribe')); await flush()
+  next.receive({ version: 2, op: 'publish', topic, msg: { x: 2 } })
+  assert.deepEqual(chart, [1, 2])
+  assert.deepEqual(cloud, [1])
 }))

@@ -31,8 +31,19 @@ def test_startup_build_reuses_cache_and_reconfigures_for_ros_environment(tmp_pat
         second = run()
         assert second.returncode == 0, second.stderr
         assert "cmake:-S" not in second.stdout
-        assert "--target rvizweb_native" in second.stdout
+        assert "--target cloudtrace_native" in second.stdout
         assert "ctest-called" not in second.stdout
+        # A checkout with a renamed target must regenerate the existing build
+        # tree even when the compiler and the sourced ROS installation match.
+        startup = scripts / "build.sh"
+        original = startup.read_text()
+        startup.write_text(original.replace("cloudtrace_native", "other_native"))
+        renamed = run()
+        assert renamed.returncode == 0, renamed.stderr
+        assert "cmake:-S" in renamed.stdout
+        assert "--target other_native" in renamed.stdout
+        startup.write_text(original)
+        assert "cmake:-S" in run().stdout
         changed = run(CMAKE_PREFIX_PATH="/ros/second")
         assert changed.returncode == 0, changed.stderr
         assert "cmake:-S" in changed.stdout

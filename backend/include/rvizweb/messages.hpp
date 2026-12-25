@@ -37,12 +37,18 @@ template<class T> FramePtr pointcloud(const T& m, const std::string& topic, cons
   event["topic"] = topic; event["type"] = "sensor_msgs/msg/PointCloud2";
   auto& j = event["msg"];
   j["header"]["stamp"] = time; j["header"]["frame_id"] = m.header.frame_id;
+#if RVIZWEB_ROS_VERSION == 1
+  // Some ROS 1 mapping nodes publish every delta with a zero timestamp.
+  j["header"]["seq"] = m.header.seq;
+#endif
   j["height"] = m.height; j["width"] = m.width;
   j["is_bigendian"] = bool(m.is_bigendian); j["is_dense"] = bool(m.is_dense);
   j["point_step"] = m.point_step; j["row_step"] = m.row_step;
   j["fields"] = Json::Value(Json::arrayValue);
   constexpr uint32_t sizes[] = {0, 1, 1, 2, 2, 4, 4, 4, 8};
   for (const auto& f : m.fields) {
+    // A default-constructed PointField is padding, not a data channel.
+    if (f.name.empty() && f.offset == 0 && f.datatype == 0 && f.count == 0) continue;
     if (f.datatype < 1 || f.datatype > 8 || f.count == 0 ||
         uint64_t(f.offset) + uint64_t(f.count) * sizes[f.datatype] > m.point_step)
       throw std::invalid_argument("Invalid PointCloud2 field");

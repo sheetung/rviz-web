@@ -102,9 +102,9 @@
                       <div class="rtsp-connection-header">
                         <div>
                           <strong>RTSP 视频连接</strong>
-                          <small>{{ showRtspVideo ? '视频流已连接' : '输入网络流地址后连接' }}</small>
+                          <small>{{ rtspReady ? '视频流已连接' : showRtspVideo ? '正在连接视频流' : '输入网络流地址后连接' }}</small>
                         </div>
-                        <span class="rtsp-status-dot" :class="{ connected: showRtspVideo, connecting: rtspConnecting }"></span>
+                        <span class="rtsp-status-dot" :class="{ connected: rtspReady, connecting: rtspConnecting || (showRtspVideo && !rtspReady) }"></span>
                       </div>
 
                       <label for="rtsp-toolbar-source">网络流地址</label>
@@ -116,7 +116,7 @@
                         clearable
                         @keyup.enter="connectRtspVideo()"
                       />
-                      <small class="rtsp-config-note">连接成功后，地址和视频窗口布局会随 .rvizweb 配置保存。</small>
+                      <small class="rtsp-config-note">连接成功后，地址和视频窗口布局会随工作区保存。</small>
 
                       <div class="rtsp-connection-actions">
                         <el-button
@@ -164,6 +164,8 @@
               @layout-change="onRtspLayoutChange"
               @edit="openRtspConnection"
               @reconnect="connectRtspVideo(rtspRuntimeSourceUrl)"
+              @ready="rtspReady = true"
+              @reconnecting="rtspReady = false"
               @stream-error="handleRtspStreamError"
               @close="disconnectRtspVideo()"
             />
@@ -308,10 +310,6 @@
             <AsyncSettingsPanel
               :settings-snapshot="settingsSnapshot"
               :display-snapshot="displaySnapshot"
-              @laser-type-change="onLaserTypeChange"
-              @laser2d-change="onLaser2DChange"
-              @pointcloud-change="onPointCloudChange"
-              @map-topic-change="onMapTopicChange"
               @odom-topic-change="onOdomTopicChange"
               @settings-update="onSettingsUpdate"
               @capture-scene-state="captureSceneState"
@@ -328,7 +326,7 @@
 </template>
 
 <script>
-import { ref, computed, nextTick, defineAsyncComponent, onBeforeUnmount } from 'vue'
+import { ref, computed, nextTick, defineAsyncComponent, onMounted, onBeforeUnmount } from 'vue'
 import {
   MoreFilled, ArrowDown, Refresh, RefreshLeft, View, VideoCamera, VideoPause, Camera, Flag, Location, DataAnalysis, Grid, Connection, Monitor
 } from '@element-plus/icons-vue'
@@ -408,6 +406,7 @@ export default {
     }
     const showChartDock = ref(false)
     const showRtspVideo = ref(false)
+    const rtspReady = ref(false)
     const showRtspConnection = ref(false)
     const rtspConnecting = ref(false)
     const rtspInputUrl = ref('')
@@ -477,24 +476,6 @@ export default {
         showRobotModel: false,
         showTrajectory: true,
         trajectoryLength: 100
-      },
-      laser: {
-        laserType: '3d',
-        laserScanTopic: '',
-        pointCloudTopic: '',
-        showLaserPoints: true,
-        showLaserLines: true,
-        showIntensity: false,
-        laserPointSize: 0.15,
-        pointSize: 0.03,
-        pointOpacity: 0.8
-      },
-      map: {
-        mapTopic: '',
-        showMap: true,
-        showMapGrid: false,
-        showMapOrigin: true,
-        mapOpacity: 0.8
       }
     })
     const displaySnapshot = ref([])
@@ -785,6 +766,7 @@ export default {
       rtspSessionId.value = ''
       rtspStreamUrl.value = ''
       showRtspVideo.value = false
+      rtspReady.value = false
       if (options.updateConfig !== false) {
         settingsSnapshot.value.video.visible = false
       }
@@ -809,6 +791,13 @@ export default {
       }
 
       const attempt = ++rtspConnectAttempt
+      // A reconnect needs a new stream, not another session or source probe.
+      if (rtspSessionId.value && normalizedSource === rtspRuntimeSourceUrl.value) {
+        rtspConnecting.value = false
+        showRtspConnection.value = false
+        if (!options.reuseStream) rtspVideoRef.value?.restart()
+        return true
+      }
       rtspConnecting.value = true
       try {
         const session = await videoApi.createSession(normalizedSource)
@@ -820,6 +809,7 @@ export default {
         const previousSessionId = rtspSessionId.value
         rtspSessionId.value = session.session_id
         rtspStreamUrl.value = videoApi.getStreamUrl(session.session_id)
+        rtspReady.value = false
         showRtspVideo.value = true
         showRtspConnection.value = false
         rtspRuntimeSourceUrl.value = normalizedSource
@@ -954,58 +944,8 @@ export default {
       }
     }
     
-    const onTopicUnsubscribe = (topicName) => {
-      console.log(`取消订阅主题: ${topicName}`)
-      if (scene3dRef.value && scene3dRef.value.unsubscribeFromRosTopic) {
-        scene3dRef.value.unsubscribeFromRosTopic(topicName)
-        systemMessage.info(`已取消订阅主题: ${topicName}`)
-      }
-    }
-    
-    // 旧配置中的激光和地图字段仍通过统一设置通道恢复
-    const onLaserTypeChange = (laserType) => {
-      console.log(`激光类型切换: ${laserType}`)
-      settingsSnapshot.value.laser.laserType = laserType
-    }
-
-    const isTopicStillConfigured = (topicName) => {
-      if (!topicName) return false
-      return topicName === settingsSnapshot.value.position.odomTopic ||
-        topicName === settingsSnapshot.value.laser.laserScanTopic ||
-        topicName === settingsSnapshot.value.laser.pointCloudTopic ||
-        topicName === settingsSnapshot.value.map.mapTopic ||
-        displaySnapshot.value.some(display =>
-          display.visible !== false && display.name === topicName
-        )
-    }
-
-    const replaceConfiguredTopic = (section, key, topicName, messageType) => {
-      const nextTopic = topicName || ''
-      const previousTopic = settingsSnapshot.value[section][key]
-      settingsSnapshot.value[section][key] = nextTopic
-
-      if (previousTopic && previousTopic !== nextTopic && !isTopicStillConfigured(previousTopic)) {
-        scene3dRef.value?.unsubscribeFromRosTopic?.(previousTopic)
-      }
-      if (nextTopic) {
-        onTopicSubscribe(nextTopic, messageType)
-      }
-    }
-
-    const onLaser2DChange = (topicName) => {
-      console.log(`2D激光主题切换: ${topicName}`)
-      replaceConfiguredTopic('laser', 'laserScanTopic', topicName, 'sensor_msgs/msg/LaserScan')
-    }
-
-    const onPointCloudChange = (topicName) => {
-      console.log(`点云主题切换: ${topicName}`)
-      replaceConfiguredTopic('laser', 'pointCloudTopic', topicName, 'sensor_msgs/msg/PointCloud2')
-    }
-
-    const onMapTopicChange = (topicName) => {
-      console.log(`地图主题切换: ${topicName}`)
-      replaceConfiguredTopic('map', 'mapTopic', topicName, 'nav_msgs/msg/OccupancyGrid')
-    }
+    const hasVisibleDisplay = topicName =>
+      displaySnapshot.value.some(display => display.visible && display.name === topicName)
 
     const onOdomTopicChange = (topicName) => {
       const nextTopic = topicName || ''
@@ -1013,7 +953,7 @@ export default {
       console.log(`里程计主题切换: ${nextTopic}`)
 
       settingsSnapshot.value.position.odomTopic = nextTopic
-      if (previousTopic && previousTopic !== nextTopic && !isTopicStillConfigured(previousTopic)) {
+      if (previousTopic && previousTopic !== nextTopic && !hasVisibleDisplay(previousTopic)) {
         scene3dRef.value?.unsubscribeFromRosTopic?.(previousTopic)
       }
       if (!nextTopic) {
@@ -1040,21 +980,7 @@ export default {
     const onSettingsUpdate = (settings) => {
       console.log('设置更新:', settings)
       let sceneSettings = settings
-      if (settings.type === 'laser') {
-        settingsSnapshot.value.laser.showLaserPoints = settings.showLaserPoints
-        settingsSnapshot.value.laser.showLaserLines = settings.showLaserLines
-        settingsSnapshot.value.laser.showIntensity = settings.showIntensity
-        settingsSnapshot.value.laser.laserPointSize = settings.pointSize
-      } else if (settings.type === 'pointcloud') {
-        settingsSnapshot.value.laser.pointSize = settings.pointSize
-        settingsSnapshot.value.laser.pointOpacity = settings.opacity
-        settingsSnapshot.value.laser.showIntensity = settings.showIntensity
-      } else if (settings.type === 'map') {
-        if (settings.showMap !== undefined) settingsSnapshot.value.map.showMap = settings.showMap
-        if (settings.opacity !== undefined) settingsSnapshot.value.map.mapOpacity = settings.opacity
-        if (settings.showGrid !== undefined) settingsSnapshot.value.map.showMapGrid = settings.showGrid
-        if (settings.showOrigin !== undefined) settingsSnapshot.value.map.showMapOrigin = settings.showOrigin
-      } else if (settings.type === 'position') {
+      if (settings.type === 'position') {
         if (settings.showTrajectory !== undefined) {
           settingsSnapshot.value.position.showTrajectory = settings.showTrajectory
         }
@@ -1067,8 +993,6 @@ export default {
           settingsSnapshot.value.position.showRobotModel = showRobotModel
           sceneSettings = { ...settings, showRobotModel }
         }
-      } else if (settings.type === 'trajectory') {
-        settingsSnapshot.value.position.trajectoryLength = settings.trajectoryLength
       } else if (settings.type === 'scene') {
         if (settings.source === 'config') {
           rememberConfiguredView(settings)
@@ -1104,10 +1028,10 @@ export default {
           }
         }
         rtspInputUrl.value = sourceUrl
-        rtspRuntimeSourceUrl.value = sourceUrl
         if (shouldConnect) {
-          connectRtspVideo(sourceUrl, { notifySuccess: false })
+          connectRtspVideo(sourceUrl, { notifySuccess: false, reuseStream: true })
         } else {
+          rtspRuntimeSourceUrl.value = sourceUrl
           disconnectRtspVideo({
             updateConfig: false,
             closeConnectionPanel: false
@@ -1237,6 +1161,9 @@ export default {
       const previousTopicName = oldName || topicName
 
       switch (action) {
+        case 'clear':
+          scene.clearPointCloud?.(topicName)
+          break
         case 'add':
           upsertDisplaySnapshot(display)
           scene.configureDisplay?.(topicName, display.config || {})
@@ -1322,8 +1249,8 @@ export default {
       if (focusScene) nextTick(() => scene3dRef.value?.focusScene?.())
     }
 
-    const onDisplayStatus = ({ topic, error }) => {
-      topicConfigRef.value?.setDisplayStatus?.(topic, error || '')
+    const onDisplayStatus = ({ topic, error, notice, pointCount, coloring }) => {
+      topicConfigRef.value?.setDisplayStatus?.(topic, error || '', notice || '', pointCount, coloring)
     }
 
     const onConfigFixedFrameChange = (frameId) => {
@@ -1356,7 +1283,14 @@ export default {
       }
     }
 
+    const onPageHide = (event) => {
+      if (event.persisted || !rtspSessionId.value) return
+      videoApi.deleteSession(rtspSessionId.value, { keepalive: true }).catch(() => {})
+    }
+
+    onMounted(() => window.addEventListener('pagehide', onPageHide))
     onBeforeUnmount(() => {
+      window.removeEventListener('pagehide', onPageHide)
       stopSidePanelResize()
       cancelChartDockResize()
       cancelSplitterResize()
@@ -1382,6 +1316,7 @@ export default {
       showChartDock,
       toggleChartDock,
       showRtspVideo,
+      rtspReady,
       showRtspConnection,
       rtspConnecting,
       rtspInputUrl,
@@ -1428,11 +1363,6 @@ export default {
       sceneShowGrid,
       sceneShowAxes,
       onTopicSubscribe,
-      onTopicUnsubscribe,
-      onLaserTypeChange,
-      onLaser2DChange,
-      onPointCloudChange,
-      onMapTopicChange,
       onOdomTopicChange,
       onPositionSettingsChange,
       onSettingsUpdate,

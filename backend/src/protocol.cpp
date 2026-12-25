@@ -108,26 +108,24 @@ bool Outbox::control(FramePtr frame) {
   return true;
 }
 bool Outbox::data(const std::string& topic, FramePtr frame,
-                  const std::shared_ptr<std::atomic_bool>& active) {
+                  const std::shared_ptr<std::atomic_bool>& active, bool incremental) {
   std::lock_guard<std::mutex> lock(mutex_);
   if (!active->load()) return false;
   if (frame->bytes.size() > max_frame_bytes) { ++dropped_; ++oversized_; ++topic_drops_[topic]; return false; }
   const auto old = data_.find(topic);
-  if (old != data_.end()) {
-    data_bytes_ -= old->second->bytes.size();
-    data_.erase(old);
-    order_.erase(std::find(order_.begin(), order_.end(), topic));
-    ++dropped_; ++replaced_; ++topic_drops_[topic];
+  if (old != data_.end() && old->second.size() >= (incremental ? cloud_burst_depth : 1u)) {
+    take_data(topic);
+    ++dropped_; ++topic_drops_[topic];
+    if (incremental) ++evicted_; else ++replaced_;
   }
-  while (!order_.empty() && (data_.size() >= 8 || data_bytes_ + frame->bytes.size() > 32 * 1024 * 1024)) {
+  while (!order_.empty() && ((data_.size() >= 8 && !data_.count(topic)) ||
+                             data_bytes_ + frame->bytes.size() > 32 * 1024 * 1024)) {
     ++topic_drops_[order_.front()];
-    data_bytes_ -= data_.at(order_.front())->bytes.size();
-    data_.erase(order_.front());
-    order_.pop_front();
+    take_data(order_.front());
     ++dropped_; ++evicted_;
   }
   data_bytes_ += frame->bytes.size();
-  data_[topic] = std::move(frame);
+  data_[topic].push_back(std::move(frame));
   order_.push_back(topic);
   return true;
 }
@@ -140,21 +138,22 @@ FramePtr Outbox::pop() {
     return result;
   }
   if (order_.empty()) return {};
-  const auto topic = order_.front();
-  order_.pop_front();
-  auto result = data_.at(topic);
-  data_bytes_ -= result->bytes.size();
-  data_.erase(topic);
-  return result;
+  return take_data(order_.front());
+}
+// Caller owns mutex_. Each queued frame has one corresponding entry in order_.
+FramePtr Outbox::take_data(const std::string& topic) {
+  auto entry = data_.find(topic);
+  auto frame = std::move(entry->second.front());
+  entry->second.pop_front();
+  if (entry->second.empty()) data_.erase(entry);
+  data_bytes_ -= frame->bytes.size();
+  order_.erase(std::find(order_.begin(), order_.end(), topic));
+  return frame;
 }
 void Outbox::erase(const std::string& topic) {
   std::lock_guard<std::mutex> lock(mutex_);
   topic_drops_.erase(topic);
-  auto found = data_.find(topic);
-  if (found == data_.end()) return;
-  data_bytes_ -= found->second->bytes.size();
-  data_.erase(found);
-  order_.erase(std::find(order_.begin(), order_.end(), topic));
+  while (data_.count(topic)) take_data(topic);
 }
 void Outbox::clear() {
   std::lock_guard<std::mutex> lock(mutex_);
@@ -172,7 +171,11 @@ Json::Value Outbox::stats() const {
   j["dropped_by_topic"] = Json::Value(Json::objectValue);
   for (const auto& item : topic_drops_) j["dropped_by_topic"][item.first] = Json::UInt64(item.second);
   j["pending_bytes_by_topic"] = Json::Value(Json::objectValue);
-  for (const auto& item : data_) j["pending_bytes_by_topic"][item.first] = Json::UInt64(item.second->bytes.size());
+  for (const auto& item : data_) {
+    std::size_t bytes = 0;
+    for (const auto& frame : item.second) bytes += frame->bytes.size();
+    j["pending_bytes_by_topic"][item.first] = Json::UInt64(bytes);
+  }
   return j;
 }
 }  // namespace rvizweb

@@ -12,6 +12,8 @@
 namespace rvizweb {
 constexpr std::size_t max_frame_bytes = 16 * 1024 * 1024;
 constexpr std::size_t max_request_bytes = 64 * 1024;
+// Absorb ~100 ms of 10 Hz deltas at 32x playback without preallocating frames.
+constexpr unsigned cloud_burst_depth = 32;
 struct Frame {
   bool binary = false;
   std::string bytes;
@@ -29,13 +31,14 @@ bool publishing_enabled();
 Json::Value capabilities(const std::string& middleware);
 bool supported_type(const std::string& type);
 
-// One latest sample per topic; control responses have their own bounded FIFO.
+// Latest sample per topic by default; incremental clouds opt into a bounded
+// FIFO. Both policies share the same byte/topic limits. Control has priority.
 // Frames in an active socket write are owned separately and never overwritten.
 class Outbox {
  public:
   bool control(FramePtr frame);
   bool data(const std::string& topic, FramePtr frame,
-            const std::shared_ptr<std::atomic_bool>& active);
+            const std::shared_ptr<std::atomic_bool>& active, bool incremental = false);
   FramePtr pop();
   void erase(const std::string& topic);
   void clear();
@@ -44,7 +47,8 @@ class Outbox {
  private:
   mutable std::mutex mutex_;
   std::deque<FramePtr> control_;
-  std::map<std::string, FramePtr> data_;
+  FramePtr take_data(const std::string& topic);
+  std::map<std::string, std::deque<FramePtr>> data_;
   std::deque<std::string> order_;
   std::size_t data_bytes_ = 0;
   std::size_t control_bytes_ = 0;

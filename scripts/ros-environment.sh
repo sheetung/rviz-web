@@ -4,12 +4,25 @@ check_ros_python() {
   local python_executable="$1"
   if [[ "${ROS_VERSION:-}" == 1 ]]; then
     "$python_executable" -c 'import rospy, roslib.message; from sensor_msgs.msg import PointCloud2; from geometry_msgs.msg import Twist' || return 1
-    if [[ "${ROS1_AUTOSTART_MASTER:-false}" == true ]]; then
-      "$python_executable" -c 'import rosmaster.master' || return 1
-    fi
   else
     "$python_executable" -c 'import rclpy'
   fi
+}
+
+# Noetic's Python modules are normally installed for the system interpreter,
+# not for the newer Python used by FastAPI. Probe only opt-in ROS tools.
+ros1_python() {
+  local purpose="$1" python
+  for python in /usr/bin/python3 python3 "$MANAGEMENT_DIR/.venv/bin/python"; do
+    case "$purpose" in
+      master) "$python" -c 'import rosmaster.master' 2>/dev/null || continue ;;
+      demo) "$python" -c 'import numpy, rospy, tf2_msgs.msg, nav_msgs.msg, sensor_msgs.msg, geometry_msgs.msg' 2>/dev/null || continue ;;
+      *) return 1 ;;
+    esac
+    printf '%s\n' "$python"
+    return 0
+  done
+  return 1
 }
 
 load_ros_environment() {

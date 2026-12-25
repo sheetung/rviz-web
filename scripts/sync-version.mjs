@@ -53,7 +53,7 @@ if (component === 'frontend') {
   const pyproject = readFileSync(pyprojectPath, 'utf8')
   const lock = readFileSync(lockPath, 'utf8')
   const pyprojectPattern = /^version = "([^"]+)"/m
-  const lockPattern = /(name = "rviz-web-management"\r?\nversion = ")[^"]+("\r?\n)/
+  const lockPattern = /(name = "cloudtrace-management"\r?\nversion = ")[^"]+("\r?\n)/
   const currentVersion = pyproject.match(pyprojectPattern)?.[1]
   const lockedVersion = lock.match(lockPattern)?.[0].match(/version = "([^"]+)"/)?.[1]
   version = requestedVersion || currentVersion

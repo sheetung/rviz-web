@@ -300,7 +300,7 @@ if __name__=='__main__':
     p.add_argument('--plan',type=Path,required=True);p.add_argument('--output',type=Path,required=True)
     p.add_argument('--maps',type=Path,default=Path('/tmp/rviz-map-bench'))
     p.add_argument('--source',type=Path,default=Path('/tmp/rviz-map-bench/build/map_source'))
-    p.add_argument('--native',type=Path,default=ROOT/'backend/build/ros2/rvizweb_native')
+    p.add_argument('--native',type=Path,default=ROOT/'backend/build/ros2/cloudtrace_native')
     p.add_argument('--dds-profile',type=Path)
     p.add_argument('--domain',type=int,default=191);p.add_argument('--port',type=int,default=18191)
     asyncio.run(main(p.parse_args()))

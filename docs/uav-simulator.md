@@ -16,7 +16,7 @@
 ./scripts/simulate-uav.sh
 ```
 
-默认室外道路。首次运行会创建 `rvizweb_configs/sim-uav-outdoor.rvizweb`；网页打开“设置”，在“读取配置”中选中该文件并点击“读取”。场景已配置地图、扫描、无人机模型、路线、尾迹、里程计和跟随相机。原来的默认配置及同名已有配置均不会覆盖。
+默认室外道路。首次运行会创建 `workspaces/sim-uav-outdoor.cloudtrace`；网页打开“设置”，在“读取工作区”中选中该文件并点击“读取”。场景已配置地图、扫描、无人机模型、路线、尾迹、里程计和跟随相机。原来的默认配置及同名已有配置均不会覆盖。
 
 室内场景：
 
@@ -24,7 +24,7 @@
 ./scripts/simulate-uav.sh --scene indoor --height 0.4 --speed 1
 ```
 
-先停止旧模拟器，再切换场景；读取 `sim-uav-indoor.rvizweb`。同一个 ROS 域/Master 内只允许一个本项目模拟器。
+先停止旧模拟器，再切换场景；读取 `sim-uav-indoor.cloudtrace`。同一个 ROS 域/Master 内只允许一个本项目模拟器。
 
 脚本跟随 .env 中选择的 ROS 版本和通信域。模拟脚本另需对应 ROS Python 包与 numpy；C++ 网页后端本身不因此增加 rospy/rclpy 依赖。ROS 2 Humble 已完成实测；ROS 1 兼容发送路径本轮尚未实测。
 

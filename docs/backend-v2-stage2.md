@@ -39,7 +39,7 @@ ROS2 示例，在同样 source 的三个终端设置 `ROS_DOMAIN_ID=192 ROS_LOCA
 
 ```bash
 # 终端 1
-backend/build/ros2/rvizweb_native --port 18392
+backend/build/ros2/cloudtrace_native --port 18392
 # 终端 2：请让服务先启动，静态数据在发布器启动后 2 秒只发布一次
 backend/build/ros2/display_fixture
 # 终端 3
@@ -70,7 +70,7 @@ backend/management/.venv/bin/python backend/tests/custom_smoke.py
 
 `compare_v1.py --reference <display_smoke生成的JSON> --url <隔离v1的ws地址>` 比较字段。v1 仅用测试入口运行，不恢复产品切换配置。
 
-`browser_display.cjs <网页URL> <截图路径>` 验证浏览器。设置 `PLAYWRIGHT_MODULE` 和 `CHROMIUM_PATH`；Vite preview 的 `ROS_V2_PROXY_TARGET` 指向隔离原生服务。测试仅在浏览器拦截配置请求，不修改用户 `.rvizweb` 文件。
+`browser_display.cjs <网页URL> <截图路径>` 验证浏览器。设置 `PLAYWRIGHT_MODULE` 和 `CHROMIUM_PATH`；Vite preview 的 `ROS_V2_PROXY_TARGET` 指向隔离原生服务。测试仅在浏览器拦截配置请求，不修改用户 `.cloudtrace` 文件。
 
 ## 边界
 

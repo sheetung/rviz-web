@@ -3,11 +3,8 @@
     <div class="app-header">
       <div class="header-left">
         <div class="app-logo">
-          <div class="logo-icon"></div>
-          <div class="app-identity">
-            <h1 class="app-title">{{ appTitle }}</h1>
-            <span class="app-subtitle">ROS Workbench</span>
-          </div>
+          <img class="logo-icon" src="/cloudtrace.svg" width="28" height="28" alt="" />
+          <h1 class="app-title">{{ productName }}</h1>
         </div>
       </div>
       <div class="header-right">
@@ -27,6 +24,7 @@ import { onMounted, onUnmounted } from 'vue'
 import ConnectionStatus from './components/common/ConnectionStatus.vue'
 import FlightTelemetry from './components/common/FlightTelemetry.vue'
 import { useConnectionStore } from './composables/useConnectionStore'
+import { productName } from './config/brand.js'
 
 export default {
   name: 'App',
@@ -36,7 +34,6 @@ export default {
   },
   setup() {
     const connectionStore = useConnectionStore()
-    const appTitle = 'RVizWeb'
 
     onMounted(() => {
       connectionStore.initializeConnection()
@@ -46,7 +43,7 @@ export default {
       connectionStore.disconnect()
     })
 
-    return { appTitle }
+    return { productName }
   }
 }
 </script>
@@ -312,53 +309,15 @@ body {
 }
 
 .logo-icon {
-  width: 28px;
-  height: 28px;
-  background: var(--accent-soft);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  position: relative;
-}
-
-.logo-icon::before {
-  content: '';
-  position: absolute;
-  top: 5px;
-  left: 5px;
-  right: 5px;
-  bottom: 5px;
-  border: 2px solid var(--accent);
-  border-radius: 3px;
-}
-
-.logo-icon::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 6px;
-  height: 6px;
-  background: var(--accent-glow);
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-}
-
-.app-identity {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
+  display: block;
 }
 
 .app-title {
+  margin: 0;
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 650;
+  letter-spacing: -0.025em;
   color: var(--text-primary);
-  line-height: 1;
-}
-
-.app-subtitle {
-  color: var(--text-muted);
-  font-size: 11px;
   line-height: 1;
 }
 
@@ -549,8 +508,44 @@ button,
   padding-inline: 12px;
 }
 
-.app-subtitle {
-  display: none;
+@media (max-width: 740px) {
+  .app-shell {
+    --header-h: 84px;
+  }
+
+  .app-header {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: 40px 1fr;
+  }
+
+  .header-right {
+    display: contents;
+  }
+
+  .header-right .flight-telemetry {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 460px) {
+  .app-header {
+    padding-inline: 8px;
+  }
+
+  .app-logo {
+    gap: 6px;
+  }
+
+  .logo-icon {
+    width: 23px;
+    height: 23px;
+  }
+
+  .app-title {
+    font-size: 14px;
+  }
 }
 
 @media (pointer: coarse) {

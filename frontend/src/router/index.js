@@ -3,15 +3,14 @@
  */
 
 import { createRouter, createWebHistory } from 'vue-router'
-
-const appTitle = 'RVizWeb'
+import { productName } from '../config/brand.js'
 
 const routes = [
   {
     path: '/',
     name: 'MainLayout',
     component: () => import('../components/layout/MainLayout.vue'),
-    meta: { title: 'RViz Web 可视化系统' }
+    meta: { title: 'ROS 可视化工作台' }
   }
 ]
 
@@ -20,15 +19,8 @@ const router = createRouter({
   routes
 })
 
-// 路由守卫
-router.beforeEach((to, from, next) => {
-  // 设置页面标题
-  if (to.meta.title) {
-    document.title = `${to.meta.title} - ${appTitle}`
-  } else {
-    document.title = appTitle
-  }
-  next()
+router.afterEach(to => {
+  document.title = to.meta.title ? `${productName} · ${to.meta.title}` : productName
 })
 
 export default router

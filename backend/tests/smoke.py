@@ -8,6 +8,7 @@ import json
 import struct
 import time
 import urllib.request
+from contextlib import AsyncExitStack
 
 import websockets
 
@@ -36,7 +37,9 @@ def decode(frame):
     assert metadata["version"] == 2
     assert metadata["msg"]["point_step"] == 16
     assert metadata["msg"]["row_step"] == 40
-    assert metadata["msg"]["header"] == {"frame_id": "map", "stamp": {"sec": 777, "nanosec": 1234}}
+    header = metadata["msg"]["header"]
+    assert header["frame_id"] == "map" and header["stamp"] == {"sec": 777, "nanosec": 1234}
+    assert "seq" not in header or isinstance(header["seq"], int)
     assert [f["name"] for f in metadata["msg"]["fields"]] == ["x", "y", "z", "intensity"]
     assert frame[offset:] == struct.pack("<8f", 1, 2, 3, 42, 4, 5, 6, 84) + b"\xa5" * 8
     return metadata
@@ -47,6 +50,28 @@ async def wait_cloud(socket):
         message = await receive(socket)
         if isinstance(message, bytes):
             return decode(message)
+
+
+async def check_capacity(url, endpoint):
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    async with AsyncExitStack() as stack:
+        for _ in range(16):
+            client = await stack.enter_async_context(websockets.connect(url, proxy=None))
+            assert json.loads(await receive(client))["event"] == "hello"
+        assert (await request(client, "session.stats"))["result"]["connections"] == 16
+        for origin, expected in [(None, 429), ("https://untrusted.invalid", 403)]:
+            try:
+                async with websockets.connect(url, proxy=None, origin=origin):
+                    raise AssertionError("Unexpected WebSocket upgrade at capacity")
+            except websockets.exceptions.InvalidStatus as error:
+                assert error.response.status_code == expected
+        for path in ("health", "metrics"):
+            with opener.open(endpoint.rsplit("/", 1)[0] + "/" + path, timeout=3) as response:
+                assert response.status == 200 and isinstance(json.load(response), dict)
+        await client.close()
+        async with websockets.connect(url, proxy=None) as replacement:
+            assert json.loads(await receive(replacement))["event"] == "hello"
+            assert (await request(replacement, "session.stats"))["result"]["connections"] == 16
 
 
 async def run(url, middleware, denied_topic=None):
@@ -87,7 +112,10 @@ async def run(url, middleware, denied_topic=None):
         start = time.monotonic()
         assert (await request(first, "ping"))["ok"]
         assert time.monotonic() - start < 2
-        assert (await request(first, "topics.publish", topic="/goal_pose"))["error"]["code"] == "unsupported_type"
+        # An incomplete request cannot publish. Read-only servers reject it before type validation.
+        rejected = await request(first, "topics.publish", topic="/v2_test/invalid")
+        expected = {"read_only"} if hello["capabilities"]["read_only"] else {"unsupported_type", "topic_not_allowed"}
+        assert not rejected["ok"] and rejected["error"]["code"] in expected, rejected
         assert (await request(first, "topics.subscribe", topic="/tf", type="invalid"))["error"]["code"] == "unsupported_type"
         # Separate clients retain independent subscription ownership.
         async with websockets.connect(url, proxy=None) as second:
@@ -110,7 +138,8 @@ async def run(url, middleware, denied_topic=None):
             raise AssertionError("Foreign Origin accepted")
     except websockets.exceptions.InvalidStatus as error:
         assert error.response.status_code == 403
-    print(f"{middleware}: discovery, exact PointCloud2 bytes/metadata, odometry, acknowledgements, isolation, reconnect and Origin checks passed")
+    await check_capacity(url, endpoint)
+    print(f"{middleware}: discovery, exact PointCloud2 bytes/metadata, odometry, acknowledgements, isolation, reconnect, Origin and capacity checks passed")
 
 
 if __name__ == "__main__":

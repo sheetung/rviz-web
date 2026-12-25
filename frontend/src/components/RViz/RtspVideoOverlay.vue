@@ -2,7 +2,7 @@
   <section
     ref="overlayRef"
     class="rtsp-video-overlay"
-    :class="{ 'is-ready': isReady }"
+    :class="{ 'is-ready': isReady, 'is-reconnecting': reconnecting }"
     :style="overlayStyle"
     tabindex="0"
     role="group"
@@ -20,7 +20,7 @@
         @load="onFrameLoaded"
         @error="onFrameError"
       />
-      <div v-else class="video-loading">正在读取视频流</div>
+      <div v-else class="video-loading">{{ reconnecting ? '正在重新连接视频流…' : '正在读取视频流' }}</div>
     </div>
 
     <button
@@ -69,6 +69,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Close, FullScreen, Refresh, Setting } from '@element-plus/icons-vue'
 import { createJpegFrameParser } from '../../utils/jpegFrameParser'
+import { streamRetryDelay } from '../../utils/rtspRetry'
 import { resizeFromTopLeft } from '../../utils/videoOverlayLayout'
 
 const DEFAULT_WIDTH = 360
@@ -77,8 +78,6 @@ const MIN_WIDTH = 240
 const MIN_HEIGHT = 160
 const EDGE_GAP = 14
 const FRAME_STALL_TIMEOUT_MS = 12000
-const STREAM_RETRY_DELAY_MS = 800
-const MAX_STREAM_RESTARTS = 3
 
 export default {
   name: 'RtspVideoOverlay',
@@ -93,7 +92,7 @@ export default {
       default: () => ({})
     }
   },
-  emits: ['close', 'edit', 'reconnect', 'ready', 'stream-error', 'layout-change'],
+  emits: ['close', 'edit', 'reconnect', 'ready', 'reconnecting', 'stream-error', 'layout-change'],
   setup(props, { emit, expose }) {
     const overlayRef = ref(null)
     const frameUrl = ref('')
@@ -103,6 +102,7 @@ export default {
     const height = ref(DEFAULT_HEIGHT)
     const aspectRatio = ref(DEFAULT_WIDTH / DEFAULT_HEIGHT)
     const isReady = ref(false)
+    const reconnecting = ref(false)
     let interaction = null
     let parentResizeObserver = null
     let streamController = null
@@ -275,7 +275,7 @@ export default {
       emit('stream-error')
     }
 
-    const stopCurrentStream = ({ clear = true } = {}) => {
+    const stopCurrentStream = () => {
       streamToken += 1
       streamController?.abort()
       streamController = null
@@ -283,7 +283,8 @@ export default {
         window.clearInterval(stallTimer)
         stallTimer = null
       }
-      if (clear) clearFrame()
+      clearFrame()
+      consecutiveDecodeErrors = 0
     }
 
     const cancelRetry = () => {
@@ -293,18 +294,26 @@ export default {
       }
     }
 
-    const scheduleStreamRestart = (error) => {
+    const markReconnecting = () => {
+      isReady.value = false
+      reconnecting.value = true
+      emit('reconnecting')
+    }
+
+    const scheduleStreamRestart = (error, status) => {
       if (streamErrorReported || retryTimer) return
-      stopCurrentStream({ clear: false })
-      if (restartAttempts >= MAX_STREAM_RESTARTS) {
+      stopCurrentStream()
+      const delay = streamRetryDelay(restartAttempts, status)
+      if (delay === null) {
         reportStreamError(error)
         return
       }
+      markReconnecting()
       restartAttempts += 1
       retryTimer = window.setTimeout(() => {
         retryTimer = null
         runStream()
-      }, STREAM_RETRY_DELAY_MS)
+      }, delay)
     }
 
     const runStream = async () => {
@@ -330,7 +339,9 @@ export default {
         })
         if (token !== streamToken || controller.signal.aborted) return
         if (!response.ok || !response.body) {
-          throw new Error(`视频流请求失败 (${response.status})`)
+          response.body?.cancel().catch(() => {})
+          scheduleStreamRestart(new Error(`视频流请求失败 (${response.status})`), response.status)
+          return
         }
 
         reader = response.body.getReader()
@@ -351,12 +362,17 @@ export default {
       }
     }
 
-    const startStream = () => {
+    const startStream = (restart = false) => {
       cancelRetry()
       restartAttempts = 0
       streamErrorReported = false
-      naturalRatioApplied = false
-      isReady.value = false
+      if (restart) {
+        markReconnecting()
+      } else {
+        naturalRatioApplied = false
+        isReady.value = false
+        reconnecting.value = false
+      }
       stopCurrentStream()
       runStream()
     }
@@ -367,6 +383,8 @@ export default {
     }
 
     const onFrameLoaded = (event) => {
+      if (!frameUrl.value || (event.target.currentSrc && event.target.currentSrc !== frameUrl.value)) return
+      reconnecting.value = false
       lastFrameAt = Date.now()
       restartAttempts = 0
       consecutiveDecodeErrors = 0
@@ -388,6 +406,7 @@ export default {
     }
 
     const onFrameError = () => {
+      if (!frameUrl.value) return
       consecutiveDecodeErrors += 1
       if (consecutiveDecodeErrors >= 3) {
         scheduleStreamRestart(new Error('浏览器连续无法解码视频帧'))
@@ -424,13 +443,14 @@ export default {
       parentResizeObserver?.disconnect()
     })
 
-    expose({ getLayout })
+    expose({ getLayout, restart: () => startStream(true) })
 
     return {
       overlayRef,
       frameUrl,
       overlayStyle,
       isReady,
+      reconnecting,
       startDrag,
       startResize,
       onFrameLoaded,
@@ -458,7 +478,8 @@ export default {
   transition: opacity 0.16s ease, border-color 0.16s ease;
 }
 
-.rtsp-video-overlay.is-ready {
+.rtsp-video-overlay.is-ready,
+.rtsp-video-overlay.is-reconnecting {
   opacity: 1;
   pointer-events: auto;
 }

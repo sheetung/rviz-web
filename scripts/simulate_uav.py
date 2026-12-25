@@ -21,34 +21,27 @@ PREFIX = "/sim/uav"
 LIDAR_OFFSET = np.array([0., 0., .18])
 
 
-def make_config(patrol, filename):
-    config = json.loads((ROOT / "rvizweb_configs/default.rvizweb").read_text())
-    config["name"] = filename
-    c = config["config"]
-    c["fixedFrame"], c["followFrame"] = MAP_FRAME, BODY_FRAME
+def make_config(patrol):
+    c = {"fixedFrame": MAP_FRAME, "followFrame": BODY_FRAME}
     start = patrol.points[0]
-    c["scene"]["camera"] = {
+    c["scene"] = {"camera": {
         "position": dict(zip(("x", "y", "z"), map(float, start+[-13, -17, 12]))),
-        "target": dict(zip(("x", "y", "z"), map(float, start))),
-        "up": {"x": 0, "y": 0, "z": 1}, "zoom": 1, "projection": "perspective"}
-    c["position"] = {"odomTopic": PREFIX+"/odom", "showRobotModel": False,
-                     "showTrajectory": False, "trajectoryLength": 100}
+        "target": dict(zip(("x", "y", "z"), map(float, start)))}}
+    c["position"] = {"odomTopic": PREFIX+"/odom", "showTrajectory": False}
     c["goal"] = {"topic": "/goal_pose", **dict(zip(("x", "y", "z"), map(float, start+[3, 2, 0])))}
     c["displays"] = [
-        {"name": PREFIX+"/map", "messageType": "sensor_msgs/msg/PointCloud2", "visible": True,
-         "config": {"renderStyle": "points", "pointSize": .045, "sparse": False}},
-        {"name": PREFIX+"/points", "messageType": "sensor_msgs/msg/PointCloud2", "visible": True,
-         "config": {"renderStyle": "points", "pointSize": .11, "sparse": False}},
-        {"name": PREFIX+"/route", "messageType": "nav_msgs/msg/Path", "visible": True,
+        {"name": PREFIX+"/map", "messageType": "sensor_msgs/msg/PointCloud2",
+         "config": {"pointSize": .045}},
+        {"name": PREFIX+"/points", "messageType": "sensor_msgs/msg/PointCloud2",
+         "config": {"pointSize": .11}},
+        {"name": PREFIX+"/route", "messageType": "nav_msgs/msg/Path",
          "config": {"color": "#8a9bab", "lineWidth": 2}},
-        {"name": PREFIX+"/trail", "messageType": "nav_msgs/msg/Path", "visible": True,
+        {"name": PREFIX+"/trail", "messageType": "nav_msgs/msg/Path",
          "config": {"color": "#00d8ff", "lineWidth": 3}},
-        {"name": PREFIX+"/markers", "messageType": "visualization_msgs/msg/MarkerArray", "visible": True,
+        {"name": PREFIX+"/markers", "messageType": "visualization_msgs/msg/MarkerArray",
          "config": {"opacity": 1}},
     ]
-    c["laser"]["pointCloudTopic"] = ""
-    c["layout"]["collapsedPanels"]["chart"] = True
-    return config
+    return {"version": 1, "config": c}
 
 
 class Ros:
@@ -160,9 +153,9 @@ def main():
     patrol = Patrol(trajectory_path, args.height, args.speed)
     flight = Flight(patrol, args.speed)
     if not args.no_config:
-        filename = f"sim-uav-{args.scene}.rvizweb"
-        destination = ROOT / "rvizweb_configs" / filename
-        config = make_config(patrol, filename)
+        filename = f"sim-uav-{args.scene}.cloudtrace"
+        destination = ROOT / "workspaces" / filename
+        config = make_config(patrol)
         config["config"]["goal"]["topic"] = args.goal_topic
         try:
             with destination.open("x") as stream:

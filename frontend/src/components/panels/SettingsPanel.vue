@@ -2,26 +2,41 @@
   <div class="settings-panel">
     <section class="settings-section">
       <div class="section-heading">
-        <h4>配置文件</h4>
-        <span>.rvizweb</span>
+        <h4>工作区</h4>
+        <span>{{ workspaceSuffix }}</span>
       </div>
 
       <div class="field-row">
-        <label>保存为</label>
+        <label for="workspace-name">保存为</label>
         <div class="inline-actions">
-          <el-input v-model="configName" placeholder="default.rvizweb" size="small" />
-          <el-button size="small" type="primary" @click="saveConfig">保存</el-button>
+          <el-input
+            id="workspace-name"
+            v-model="configName"
+            class="config-select"
+            placeholder="例如 flight-01"
+            size="small"
+            :disabled="busy"
+            @keyup.enter="saveConfig"
+          />
+          <el-button size="small" type="primary" :disabled="busy || !configName.trim()" @click="saveConfig">保存</el-button>
         </div>
       </div>
 
       <div class="field-row">
-        <label>读取配置</label>
+        <label>读取工作区</label>
         <div class="inline-actions">
-          <el-select v-model="selectedConfigName" placeholder="选择配置" size="small" class="config-select">
+          <el-select v-model="selectedConfigName" placeholder="选择工作区" size="small" class="config-select" :disabled="busy">
             <el-option v-for="file in configFiles" :key="file" :label="file" :value="file" />
           </el-select>
-          <el-button size="small" @click="loadSelectedConfig()">读取</el-button>
-          <el-button size="small" type="danger" text @click="deleteSelectedConfig">删除</el-button>
+          <el-button size="small" :disabled="busy || !selectedConfigName" @click="loadSelectedConfig">读取</el-button>
+          <el-button
+            size="small"
+            type="danger"
+            text
+            :disabled="busy || !selectedConfigName || selectedConfigName === defaultWorkspace"
+            :title="selectedConfigName === defaultWorkspace ? '启动工作区不可删除' : ''"
+            @click="deleteSelectedConfig"
+          >删除</el-button>
         </div>
       </div>
     </section>
@@ -29,7 +44,7 @@
     <section class="settings-section">
       <div class="section-heading">
         <h4>外观</h4>
-        <span>随配置保存</span>
+        <span>随工作区保存</span>
       </div>
       <div class="field-row">
         <label>主题</label>
@@ -42,7 +57,7 @@
 
     <section class="settings-section">
       <div class="section-heading">
-        <h4>当前配置</h4>
+        <h4>当前工作区</h4>
         <span>预览</span>
       </div>
       <div class="summary-grid">
@@ -84,11 +99,13 @@
 </template>
 
 <script>
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onMounted, ref, watch } from 'vue'
 import { useConfigStatusStore } from '../../composables/useConfigStatusStore'
 import { configApi } from '../../services/api'
 import { systemMessage } from '../../composables/useSystemMessage'
-import { forgetConfig, normalizeConfigName, rememberConfig, startupConfigNames } from '../../utils/startupConfig'
+import {
+  defaultWorkspace, forgetConfig, normalizeConfigName, rememberConfig, workspaceStem, workspaceSuffix
+} from '../../utils/startupConfig'
 
 export default {
   name: 'SettingsPanel',
@@ -103,10 +120,6 @@ export default {
     }
   },
   emits: [
-    'laser-type-change',
-    'laser2d-change',
-    'pointcloud-change',
-    'map-topic-change',
     'odom-topic-change',
     'settings-update',
     'capture-scene-state',
@@ -117,16 +130,18 @@ export default {
   ],
   setup(props, { emit }) {
     const configStatusStore = useConfigStatusStore()
-    const startupConfigName = import.meta.env.VITE_RVIZWEB_CONFIG || 'default.rvizweb'
-    const configName = ref(startupConfigName)
-    const selectedConfigName = ref(startupConfigName)
+    const startup = inject('startupWorkspace')
+    const configName = ref('')
+    const selectedConfigName = ref('')
     const configFiles = ref([])
-    const loadedExtensions = ref({})
+    const busy = ref(false)
 
     const configSummary = computed(() => ({
       fixedFrame: props.settingsSnapshot.fixedFrame || 'map',
       odomTopic: props.settingsSnapshot.position?.odomTopic || '',
-      pointCloudTopic: props.settingsSnapshot.laser?.pointCloudTopic || '',
+      pointCloudTopic: props.displaySnapshot
+        .filter(d => d.visible && d.messageType.endsWith('/PointCloud2'))
+        .map(d => d.name).join(', '),
       viewPreset: props.settingsSnapshot.scene?.viewPreset || 'iso'
     }))
 
@@ -154,13 +169,7 @@ export default {
 
     const buildConfig = () => ({
       ...props.settingsSnapshot,
-      extensions: JSON.parse(JSON.stringify(loadedExtensions.value || {})),
-      displays: props.displaySnapshot.map(display => ({
-        name: display.name,
-        messageType: display.messageType,
-        visible: display.visible,
-        config: display.config || {}
-      }))
+      displays: props.displaySnapshot
     })
 
     watch(
@@ -177,11 +186,7 @@ export default {
       }
     }
 
-    const applyConfig = (config) => {
-      const cfg = config || {}
-      loadedExtensions.value = cfg.extensions && typeof cfg.extensions === 'object'
-        ? JSON.parse(JSON.stringify(cfg.extensions))
-        : {}
+    const applyConfig = (cfg) => {
       emit('fixed-frame-change', cfg.fixedFrame || 'map')
       emit('follow-frame-change', cfg.followFrame || '')
 
@@ -228,37 +233,7 @@ export default {
         showTrajectory: position.showTrajectory !== false,
         trajectoryLength: position.trajectoryLength || 100
       })
-      const laser = cfg.laser || {}
-      emit('laser-type-change', laser.laserType || '3d')
-      emit('laser2d-change', typeof laser.laserScanTopic === 'string' ? laser.laserScanTopic : '')
-      emit('pointcloud-change', typeof laser.pointCloudTopic === 'string' ? laser.pointCloudTopic : '')
-      emit('settings-update', {
-        type: 'laser',
-        showLaserPoints: laser.showLaserPoints !== false,
-        showLaserLines: laser.showLaserLines !== false,
-        showIntensity: !!laser.showIntensity,
-        pointSize: laser.laserPointSize || 0.15
-      })
-      emit('settings-update', {
-        type: 'pointcloud',
-        pointSize: laser.pointSize || 0.03,
-        opacity: laser.pointOpacity || 0.8,
-        showIntensity: !!laser.showIntensity
-      })
-
-      const map = cfg.map || {}
-      emit('map-topic-change', typeof map.mapTopic === 'string' ? map.mapTopic : '')
-      emit('settings-update', {
-        type: 'map',
-        showMap: map.showMap !== false,
-        opacity: map.mapOpacity || 0.8,
-        showGrid: !!map.showMapGrid,
-        showOrigin: map.showMapOrigin !== false
-      })
-
-      if (Array.isArray(cfg.displays)) {
-        emit('display-config-apply', cfg.displays)
-      }
+      emit('display-config-apply', cfg.displays)
     }
 
     const validateConfig = (config) => {
@@ -280,80 +255,79 @@ export default {
     }
 
     const saveConfig = async () => {
+      if (busy.value) return
       try {
+        const name = normalizeConfigName(configName.value)
+        busy.value = true
         emit('capture-scene-state')
         await nextTick()
-        const name = normalizeConfigName(configName.value)
-        const config = validateConfig(buildConfig())
+        // Freeze this snapshot; edits made while the request runs must stay dirty.
+        const config = JSON.parse(JSON.stringify(validateConfig(buildConfig())))
         const result = await configApi.saveConfig(name, config)
-        configName.value = name
+        configName.value = workspaceStem(name)
         selectedConfigName.value = name
         configStatusStore.markSaved(name, config, result.modified_at)
         rememberConfig(name)
         emit('config-saved', config)
-        await loadConfigFiles()
-        systemMessage.success(`配置已保存: ${name}`)
+        if (!configFiles.value.includes(name)) configFiles.value = [...configFiles.value, name].sort()
+        systemMessage.success(`工作区已保存: ${name}`)
       } catch (error) {
-        systemMessage.fromError(error, '保存配置失败')
+        systemMessage.fromError(error, '保存工作区失败')
+      } finally {
+        busy.value = false
       }
     }
 
-    const loadSelectedConfig = async ({ quiet = false } = {}) => {
-      const requestedName = selectedConfigName.value
-      if (!requestedName) return false
+    const openWorkspace = async (initial = null) => {
+      if (busy.value) return
+      busy.value = true
       try {
-        const data = await configApi.getConfig(requestedName)
-        const nextConfig = validateConfig(data.config || data)
-        applyConfig(nextConfig)
-        const loadedName = data.name || requestedName
-        configName.value = loadedName
+        if (initial?.error) throw initial.error
+        const data = initial?.data ?? await configApi.getConfig(selectedConfigName.value)
+        const config = validateConfig(data.config)
+        applyConfig(config)
+        selectedConfigName.value = data.name
+        configName.value = workspaceStem(data.name)
         await nextTick()
-        configStatusStore.markLoaded(loadedName, buildConfig(), data.modified_at)
-        rememberConfig(loadedName)
-        if (data.repaired) {
-          systemMessage.success(
-            `配置已读取并自动修复 ${data.repairs?.length || 1} 项: ${loadedName}`
-          )
-        } else {
-          systemMessage.success(`配置已读取: ${loadedName}`)
+        configStatusStore.markLoaded(data.name, buildConfig(), data.modified_at)
+        if (!initial) {
+          rememberConfig(data.name)
+          systemMessage.success(`工作区已读取: ${data.name}`)
         }
-        return true
       } catch (error) {
-        if (!quiet) {
-          const message = systemMessage.getErrorMessage(error, '读取配置失败')
-          systemMessage.error(`${message}，当前界面未修改`)
-        }
-        return false
+        systemMessage.fromError(error, '读取工作区失败')
+      } finally {
+        busy.value = false
       }
     }
 
     const deleteSelectedConfig = async () => {
-      if (!selectedConfigName.value) return
+      const name = selectedConfigName.value
+      if (busy.value || !name || name === defaultWorkspace) return
+      busy.value = true
       try {
-        const deletedName = selectedConfigName.value
-        await configApi.deleteConfig(deletedName)
-        forgetConfig(deletedName)
-        configStatusStore.markDeleted(deletedName)
-        systemMessage.success(`配置已删除: ${deletedName}`)
+        await configApi.deleteConfig(name)
+        forgetConfig(name)
+        configStatusStore.markDeleted(name)
+        configFiles.value = configFiles.value.filter(file => file !== name)
         selectedConfigName.value = ''
-        await loadConfigFiles()
+        systemMessage.success(`工作区已删除: ${name}`)
       } catch (error) {
-        systemMessage.fromError(error, '删除配置失败')
+        systemMessage.fromError(error, '删除工作区失败')
+      } finally {
+        busy.value = false
       }
     }
 
-    const loadDefaultConfig = async () => {
-      await loadConfigFiles()
-      const names = startupConfigNames(startupConfigName)
-      for (const [index, name] of names.entries()) {
-        selectedConfigName.value = name
-        if (await loadSelectedConfig({ quiet: index < names.length - 1 })) return
-      }
-    }
-
-    onMounted(loadDefaultConfig)
+    onMounted(() => {
+      loadConfigFiles()
+      openWorkspace(startup)
+    })
 
     return {
+      workspaceSuffix,
+      defaultWorkspace,
+      busy,
       configName,
       selectedConfigName,
       configFiles,
@@ -363,7 +337,7 @@ export default {
       selectedTheme,
       displayCount,
       saveConfig,
-      loadSelectedConfig,
+      loadSelectedConfig: () => openWorkspace(),
       deleteSelectedConfig
     }
   }

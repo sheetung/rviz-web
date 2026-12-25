@@ -1,7 +1,7 @@
 [project]
-name = "rviz-web-management"
+name = "cloudtrace-management"
 version = "2.0.0"
-description = "Configuration, video and system management for RVizWeb"
+description = "Configuration, video and system management for CloudTrace"
 requires-python = ">=3.10,<3.13"
 dependencies = [
   "fastapi==0.139.2",

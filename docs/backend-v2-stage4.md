@@ -30,19 +30,19 @@ python3 scripts/check-deployment.py --url http://127.0.0.1:3000 --middleware ros
 
 该检查只读取页面和健康/能力接口，不发布控制。浏览器数据固定连接 `/ws/v2/ros`，配置和视频仍由 FastAPI 处理。
 
-## 配置兼容与升级
+## 工作区与部署
 
-`.rvizweb` 格式没有因后端切换而另起一套；继续使用现有配置加载、字段迁移、未知字段保留及备份机制。已有 TF、Displays、曲线、相机、布局和目标话题设置可沿用。
+工作区保存在 `workspaces/*.cloudtrace`，只接受当前结构。文件名由路径决定，读取不会写盘。保存时原子替换，覆盖与删除前保留备份。
 
-升级前停止当前进程并备份 `rvizweb_configs/` 与 `.env`。在新目录恢复工作区，运行 `./start.sh init`，按新模板填写设备参数；不兼容旧环境字段。默认只读，发布目标需明确设置 `ROS_PUBLISH_TOPIC_ALLOWLIST`。执行 `./start.sh sync` 后启动。
+升级前停止当前进程并备份 `workspaces/` 与 `.env`。在新目录恢复工作区，运行 `./start.sh init`，按新模板填写设备参数；不兼容旧环境字段。默认只读，发布目标需明确设置 `ROS_PUBLISH_TOPIC_ALLOWLIST`。执行 `./start.sh sync` 后启动。
 
 ## 源码发布包
 
 ```bash
 python3 scripts/package-source.py 2.0.0-dev.4
 cd dist
-sha256sum -c rvizweb-2.0.0-dev.4-source.tar.gz.sha256
-tar -xzf rvizweb-2.0.0-dev.4-source.tar.gz
+sha256sum -c cloudtrace-2.0.0-dev.4-source.tar.gz.sha256
+tar -xzf cloudtrace-2.0.0-dev.4-source.tar.gz
 ```
 
 打包命令不修改 Git、不创建 tag、不推送。相同目标文件已存在时拒绝覆盖；可用 `--output /其他目录` 创建另一个包。

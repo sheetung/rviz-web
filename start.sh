@@ -20,13 +20,13 @@ FRONTEND_LOG_FILE=""
 LAST_STARTED_PID=""
 
 log() {
-  printf '[rvizweb] %s\n' "$*"
-  [[ -z "$START_LOG_FILE" ]] || printf '[rvizweb] %s\n' "$*" >> "$START_LOG_FILE"
+  printf '[CloudTrace] %s\n' "$*"
+  [[ -z "$START_LOG_FILE" ]] || printf '[CloudTrace] %s\n' "$*" >> "$START_LOG_FILE"
 }
 
 fail() {
-  printf '[rvizweb] ERROR: %s\n' "$*" >&2
-  [[ -z "$START_LOG_FILE" ]] || printf '[rvizweb] ERROR: %s\n' "$*" >> "$START_LOG_FILE"
+  printf '[CloudTrace] ERROR: %s\n' "$*" >&2
+  [[ -z "$START_LOG_FILE" ]] || printf '[CloudTrace] ERROR: %s\n' "$*" >> "$START_LOG_FILE"
   exit 1
 }
 
@@ -103,11 +103,15 @@ run_backend() {
 }
 
 run_native() {
-  exec setsid "$PROJECT_ROOT/backend/build/ros$ROS_VERSION/rvizweb_native" --host 127.0.0.1 --port "$1"
+  local -a cmd=("$PROJECT_ROOT/backend/build/ros$ROS_VERSION/cloudtrace_native" --host 127.0.0.1 --port "$1")
+  if [[ "$ROS_VERSION" == 1 ]]; then
+    exec setsid "$MANAGEMENT_DIR/.venv/bin/python" "$PROJECT_ROOT/scripts/ros1-master.py" supervise "${cmd[@]}"
+  fi
+  exec setsid "${cmd[@]}"
 }
 
 run_ros_master() {
-  exec setsid "$MANAGEMENT_DIR/.venv/bin/python" "$PROJECT_ROOT/scripts/ros1-master.py" run
+  exec setsid "$1" "$PROJECT_ROOT/scripts/ros1-master.py" run
 }
 
 ensure_ros_master() {
@@ -122,8 +126,10 @@ ensure_ros_master() {
   fi
   [[ "$autostart" == true ]] || fail "ROS1 Master unavailable: ${ROS_MASTER_URI:-http://127.0.0.1:11311}. Start your Master, correct ROS_MASTER_URI, or set ROS1_AUTOSTART_MASTER=true for a local Master."
   "$python" "$helper" validate-local || fail "Cannot start a remote ROS Master"
+  local master_python
+  master_python="$(ros1_python master)" || fail "Local Master requires Python 3 with rosmaster; check the ROS setup or run ./start.sh sync"
   log "Starting local ROS1 Master"
-  start_in_background "$START_LOG_FILE" run_ros_master
+  start_in_background "$START_LOG_FILE" run_ros_master "$master_python"
   ROS_MASTER_PID="$LAST_STARTED_PID"
   for _ in {1..30}; do
     kill -0 "$ROS_MASTER_PID" 2>/dev/null || fail "Local ROS1 Master exited; check its output and run ./start.sh sync if dependencies are missing"
@@ -256,11 +262,11 @@ start_local() {
   check_command c++
 
   local app_port="$WEB_PORT" backend_port=8000 native_port=8082
-  local default_rvizweb_config="$RVIZWEB_CONFIG"
   check_port "$backend_port"
   check_port "$app_port"
   check_port "$native_port"
-  [[ -f "$PROJECT_ROOT/rvizweb_configs/$default_rvizweb_config" ]] || fail "Default frontend config not found: rvizweb_configs/$default_rvizweb_config"
+  [[ -f "$PROJECT_ROOT/workspaces/$DEFAULT_WORKSPACE" && ! -L "$PROJECT_ROOT/workspaces/$DEFAULT_WORKSPACE" ]] ||\
+    fail "Invalid or missing workspace: workspaces/$DEFAULT_WORKSPACE"
 
   trap cleanup EXIT
   trap 'exit 130' INT
@@ -294,7 +300,7 @@ start_local() {
   wait_for_http "http://127.0.0.1:$app_port/health" management-proxy "$BACKEND_PID" 30
 
   log_access_urls
-  log "Config:      rvizweb_configs/$default_rvizweb_config"
+  log "Workspace:   workspaces/$DEFAULT_WORKSPACE"
   local -a service_pids=("$BACKEND_PID" "$FRONTEND_PID")
   [[ -z "$NATIVE_PID" ]] || service_pids+=("$NATIVE_PID")
   [[ -z "$ROS_MASTER_PID" ]] || service_pids+=("$ROS_MASTER_PID")

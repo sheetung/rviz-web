@@ -1,6 +1,6 @@
 /**
  * Vue.js 应用入口
- * RViz Web 可视化系统
+ * CloudTrace ROS 可视化工作台
  */
 
 import { createApp } from 'vue'
@@ -9,10 +9,14 @@ import 'element-plus/es/components/message/style/css'
 
 import App from './App.vue'
 import router from './router'
-import { initializeTheme } from './utils/initialTheme'
+import { configApi } from './services/api'
+import { loadStartupWorkspace } from './utils/startupConfig'
 
-await initializeTheme()
+const startup = await loadStartupWorkspace(name => configApi.getConfig(name, { timeout: 3000 }))
+document.documentElement.dataset.theme = startup.data?.config?.appearance?.theme === 'light' ? 'light' : 'dark'
+document.documentElement.classList.remove('theme-loading')
 const app = createApp(App)
+app.provide('startupWorkspace', startup)
 
 // 状态管理
 app.use(createPinia())

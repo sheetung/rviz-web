@@ -94,7 +94,8 @@
         <div v-for="item in flightIndicators" :key="item.key" class="property-row global-property">
           <span>{{ item.label }}话题</span>
           <el-select
-            v-model="flightTopics[item.key]"
+            :model-value="flightTopics[item.key]"
+            @update:model-value="name => setFlightTopic(item, name, availableTopics)"
             :filterable="allowSelectFiltering"
             :aria-label="`${item.label}话题`"
             clearable
@@ -102,7 +103,7 @@
             size="small"
             @visible-change="onTopicSelectVisibleChange"
           >
-            <el-option v-for="name in flightTopicOptions(item)" :key="name" :value="name" />
+            <el-option v-for="name in flightTopicOptions(item, availableTopics)" :key="name" :value="name" />
           </el-select>
         </div>
 
@@ -159,8 +160,8 @@
             <span class="tree-caret">{{ display.expanded ? '▾' : '▸' }}</span>
             <span
               class="status-dot"
-              :class="{ ok: display.visible && !display.error, error: !!display.error, muted: !display.visible }"
-              :title="display.error || (display.visible ? '正常' : '已隐藏')"
+              :class="{ ok: display.visible && !display.error && !display.notice, error: !!display.error, muted: !display.visible }"
+              :title="display.visible ? display.error || display.notice || '正常' : '已隐藏'"
             ></span>
             <span class="display-kind">{{ displayTypeLabel(display.messageType) }}</span>
             <span class="tree-label">{{ displayLabel(display) }}</span>
@@ -219,6 +220,100 @@
             class="property-row display-property"
             @click.stop
           >
+            <span>显示模式</span>
+            <el-select
+              v-model="display.config.accumulate"
+              aria-label="点云显示模式"
+              size="small"
+              @change="updateDisplayTopic(display)"
+            >
+              <el-option label="单帧覆盖" :value="false" />
+              <el-option label="增量累积" :value="true" />
+            </el-select>
+          </div>
+
+          <div
+            v-if="display.expanded && isPointCloudDisplay(display) && display.config.accumulate"
+            class="property-row display-property"
+            @click.stop
+          >
+            <span>已累积</span>
+            <div class="cloud-count">
+              <span>{{ display.pointCount.toLocaleString() }} 点</span>
+              <el-button
+                size="small"
+                :disabled="!display.pointCount"
+                @click="emitDisplayTopicChange('clear', display)"
+              >清空</el-button>
+            </div>
+          </div>
+          <template v-if="display.expanded && isPointCloudDisplay(display)">
+            <div class="property-row display-property">
+              <span>着色方式</span>
+              <el-select
+                v-model="display.config.colorMode"
+                aria-label="点云着色方式"
+                size="small"
+                @change="updateDisplayTopic(display)"
+              >
+                <el-option label="自动 · 原色优先" value="auto" />
+                <el-option label="高度" value="height" />
+                <el-option label="反射强度" value="intensity" />
+                <el-option v-if="display.config.accumulate" label="时间进度" value="time" />
+                <el-option label="固定颜色" value="flat" />
+              </el-select>
+            </div>
+            <div v-if="display.config.colorMode === 'flat'" class="property-row display-property">
+              <span>颜色</span>
+              <el-color-picker
+                v-model="display.config.flatColor"
+                size="small"
+                :clearable="false"
+                @change="updateDisplayTopic(display)"
+              />
+            </div>
+            <div v-else-if="display.legend?.palette" class="property-row display-property">
+              <span>色带</span>
+              <el-select
+                v-model="display.config.palette"
+                aria-label="点云色带"
+                size="small"
+                @change="updateDisplayTopic(display)"
+              >
+                <el-option :label="'自动 · ' + palettes[display.legend.palette].label" value="auto" />
+                <el-option v-for="(item, key) in palettes" :key="key" :label="item.label" :value="key">
+                  <div class="palette-option">
+                    {{ item.label }}
+                    <span class="palette-strip" :style="{ background: paletteGradient(key) }"></span>
+                  </div>
+                </el-option>
+              </el-select>
+            </div>
+            <div
+              v-if="display.legend && display.config.colorMode !== 'flat'"
+              class="property-row display-property cloud-legend"
+            >
+              <span>{{ display.legend.label }}</span>
+              <div v-if="display.legend.palette" class="palette-scale">
+                <span>{{ display.legend.left }}</span>
+                <span
+                  class="palette-strip"
+                  :style="{ background: paletteGradient(display.legend.palette) }"
+                  :title="palettes[display.legend.palette].label"
+                ></span>
+                <span>{{ display.legend.right }}</span>
+              </div>
+              <span v-else>保留点云颜色</span>
+              <span v-if="display.legend.reason" class="cloud-hint">
+                {{ display.legend.reason }}，已使用{{ display.legend.label }}
+              </span>
+            </div>
+          </template>
+          <div
+            v-if="display.expanded && isPointCloudDisplay(display) && !display.config.accumulate"
+            class="property-row display-property"
+            @click.stop
+          >
             <span>Render Style</span>
             <el-select
               v-model="display.config.renderStyle"
@@ -231,7 +326,7 @@
           </div>
 
           <div
-            v-if="display.expanded && isPointCloudDisplay(display) && display.config.renderStyle === 'points'"
+            v-if="display.expanded && isPointCloudDisplay(display) && (display.config.accumulate || display.config.renderStyle === 'points')"
             class="property-row display-property"
             @click.stop
           >
@@ -258,7 +353,7 @@
           </div>
 
           <div
-            v-if="display.expanded && isPointCloudDisplay(display) && display.config.renderStyle === 'boxes'"
+            v-if="display.expanded && isPointCloudDisplay(display) && !display.config.accumulate && display.config.renderStyle === 'boxes'"
             class="property-row display-property"
             @click.stop
           >
@@ -509,15 +604,16 @@
 </template>
 
 <script>
-import { computed, ref, onMounted, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Plus, CopyDocument, Delete, View, Hide } from '@element-plus/icons-vue'
-import { useRosClient } from '../../composables/useRosClient'
 import { useConnectionStore } from '../../composables/useConnectionStore'
-import { flightIndicators, flightTopics, flightVoiceEnabled, flightVoiceSupported } from '../../composables/flightTelemetryTopics'
+import { flightIndicators, flightTopics, flightTopicOptions, setFlightTopic, flightVoiceEnabled, flightVoiceSupported } from '../../composables/flightTelemetryTopics'
 import { getThemeColor } from '../../utils/theme'
 import { ROS_TOPICS } from '../../config/rosTopics'
 import { systemMessage } from '../../composables/useSystemMessage'
 import { shouldUseNonTypingSelect } from '../../utils/inputCapabilities'
+import { cloudLegend, paletteGradient, palettes } from '../../utils/pointCloudColors'
+import { normalizePointCloudConfig } from '../../utils/pointCloudConfig.js'
 import {
   sourceFrameFromMissingTfError,
   sourceFramesFromDisplayErrors,
@@ -560,7 +656,7 @@ export default {
     'position-settings-change'
   ],
   setup(props, { emit, expose }) {
-    const rosClient = useRosClient()
+    const connection = useConnectionStore()
     const allowSelectFiltering = !shouldUseNonTypingSelect()
     const availableTopics = ref([])
     const isLoadingTopics = ref(false)
@@ -582,15 +678,6 @@ export default {
     }
 
     const createDefaultDisplayConfig = (messageType) => {
-      if ((messageType || '').includes('PointCloud2')) {
-        return {
-          renderStyle: 'points',
-          pointSize: 0.03,
-          boxSize: 0.1,
-          sparse: false,
-          sampleStep: 4
-        }
-      }
       if (isPathMessageType(messageType || '')) {
         return {
           lineWidth: 2,
@@ -607,19 +694,8 @@ export default {
     }
 
     const normalizeDisplayConfig = (messageType, config = {}) => {
-      const normalized = {
-        ...createDefaultDisplayConfig(messageType),
-        ...(config || {})
-      }
-      if ((messageType || '').includes('PointCloud2')) {
-        const sampleStep = Number(normalized.sampleStep)
-        normalized.sparse = normalized.sparse === true
-        normalized.sampleStep = Math.max(
-          2,
-          Math.min(32, Number.isFinite(sampleStep) ? Math.round(sampleStep) : 4)
-        )
-      }
-      return normalized
+      if (messageType?.endsWith('/PointCloud2')) return normalizePointCloudConfig(config)
+      return { ...createDefaultDisplayConfig(messageType), ...config }
     }
 
     const createDisplayTopic = (name, messageType, visible = true, config = {}) => ({
@@ -629,6 +705,9 @@ export default {
       visible,
       previousName: name,
       error: '',
+      notice: '',
+      pointCount: 0,
+      legend: null,
       expanded: false,
       config: normalizeDisplayConfig(messageType, config)
     })
@@ -661,55 +740,33 @@ export default {
     const availableOdomTopics = computed(() =>
       topicsMatchingMessageType(availableTopics.value, 'nav_msgs/msg/Odometry')
     )
-    const flightTopicOptions = item => [...new Set([
-      ...topicsMatchingMessageType(availableTopics.value, item.type).map(topic => topic.name),
-      flightTopics[item.key]
-    ].filter(Boolean))]
     const selectableFrameIds = computed(() => [...new Set([
       fixedFrame.value,
       ...props.frameIds,
       ...sourceFramesFromDisplayErrors(displayTopics.value)
     ].filter(Boolean))].sort((left, right) => left.localeCompare(right)))
 
-    const normalizeTopicList = (topicList = [], topicTypes = {}) => {
-      return topicList.map(topicInfo => {
-        const topicName = typeof topicInfo === 'string' ? topicInfo : topicInfo.name
-        const messageType = typeof topicInfo === 'string'
-          ? topicTypes[topicName]
-          : (topicInfo.messageType || topicInfo.message_type || topicTypes[topicName])
-        return {
-          name: topicName,
-          messageType: messageType || 'unknown'
-        }
-      })
-        .filter(topic => topic.name)
-        .sort((a, b) => a.name.localeCompare(b.name))
-    }
-
     const loadAvailableTopics = async () => {
-      if (isLoadingTopics.value) return
+      if (!connection.isConnected || isLoadingTopics.value) return
       isLoadingTopics.value = true
       try {
-        const connection = useConnectionStore()
-        const topicList = connection.isConnected ? await connection.getTopics() : []
-        availableTopics.value = normalizeTopicList(topicList)
-      } catch (error) {
-        console.warn('加载主题列表失败:', error)
-        try {
-          const [topicList, topicTypes] = await Promise.all([
-            rosClient.getTopics(),
-            rosClient.getTopicTypes()
-          ])
-          availableTopics.value = normalizeTopicList(topicList, topicTypes)
-        } catch (wsError) {
-          console.error('加载主题列表失败:', wsError)
+        const topics = await connection.getTopics()
+        if (!connection.isConnected) return
+        availableTopics.value = topics.filter(topic => topic.name).map(topic => ({
+          name: topic.name,
+          messageType: topic.message_type || topic.messageType || 'unknown'
+        })).sort((a, b) => a.name.localeCompare(b.name))
+        // Rediscover the actual type if the same name now has a new publisher.
+        for (const item of flightIndicators) {
+          const name = flightTopics[item.key]
+          if (name) setFlightTopic(item, name, availableTopics.value)
         }
-      } finally {
-        isLoadingTopics.value = false
         if (!availableMessageTypes.value.includes(newDisplayType.value)) {
           newDisplayType.value = availableMessageTypes.value[0] || ''
           newDisplayTopic.value = ''
         }
+      } finally {
+        isLoadingTopics.value = false
       }
     }
 
@@ -832,6 +889,11 @@ export default {
         display.messageType = selectedTopic.messageType
       }
       if (!display.name || !display.messageType) return
+      if (display.previousName !== display.name) {
+        display.pointCount = 0
+        display.legend = null
+        display.error = display.notice = ''
+      }
       display.config = normalizeDisplayConfig(display.messageType, display.config)
       emitDisplayTopicChange('update', display, { oldName: display.previousName || display.name })
       display.previousName = display.name
@@ -843,6 +905,10 @@ export default {
 
     const toggleDisplayVisible = (display) => {
       display.visible = !display.visible
+      if (!display.visible) {
+        display.pointCount = 0
+        display.legend = null
+      }
       toggleDisplayTopic(display)
     }
 
@@ -941,9 +1007,17 @@ export default {
       followFrame.value = frameId || ''
     }
 
-    const setDisplayStatus = (topic, error = '') => {
+    const setDisplayStatus = (topic, error = '', notice = '', pointCount = 0, coloring = null) => {
       const display = displayTopics.value.find(item => item.name === topic)
-      if (display) display.error = error
+      if (display) {
+        display.error = error
+        display.notice = notice
+        display.pointCount = pointCount
+        const legend = cloudLegend(coloring)
+        if (!legend || !display.legend || Object.keys(legend).some(key => legend[key] !== display.legend[key])) {
+          display.legend = legend
+        }
+      }
     }
 
     watch(
@@ -959,9 +1033,10 @@ export default {
 
     expose({ applyDisplays, getDisplays, setFixedFrame, setFixedFrameSilently, setFollowFrameSilently, setDisplayStatus })
 
-    onMounted(async () => {
-      await loadAvailableTopics()
-    })
+    watch(() => connection.isConnected, connected => {
+      if (connected) loadAvailableTopics()
+      else availableTopics.value = []
+    }, { immediate: true })
 
     return {
       allowSelectFiltering,
@@ -970,6 +1045,7 @@ export default {
       availableOdomTopics,
       flightIndicators,
       flightTopics,
+      setFlightTopic,
       flightVoiceEnabled,
       flightVoiceSupported,
       flightTopicOptions,
@@ -996,6 +1072,8 @@ export default {
       displayTypeLabel,
       displayLabel,
       isPointCloudDisplay,
+      palettes,
+      paletteGradient,
       isPathDisplay,
       isMarkerArrayDisplay,
       updateFixedFrame,
@@ -1011,6 +1089,7 @@ export default {
       addDisplayTopic,
       duplicateSelectedDisplay,
       rememberDisplayName,
+      emitDisplayTopicChange,
       updateDisplayTopic,
       missingTfSourceFrame,
       useDisplaySourceFrame,
@@ -1193,6 +1272,56 @@ export default {
 
 .display-setting-control :deep(.el-input-number) {
   width: 96px;
+}
+
+.cloud-legend {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  min-height: 24px;
+}
+
+.cloud-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cloud-count :deep(.el-button) {
+  min-width: 46px;
+  padding-inline: 8px;
+}
+
+.palette-scale,
+.palette-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.palette-option {
+  justify-content: space-between;
+  padding-right: 12px;
+}
+
+.palette-strip {
+  flex: 1;
+  height: 7px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px #0001;
+}
+
+.palette-option .palette-strip {
+  max-width: 55%;
+}
+
+.cloud-hint {
+  grid-column: 1 / -1;
+  padding-bottom: 3px;
 }
 
 .empty-displays {

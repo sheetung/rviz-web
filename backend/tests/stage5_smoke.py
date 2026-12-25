@@ -101,7 +101,7 @@ async def run(args):
     with socket.socket() as probe:
         probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         probe.bind(("127.0.0.1", PORT))  # Refuse an occupied test port.
-    native_path = str(ROOT/'backend/build/ros2/rvizweb_native')
+    native_path = str(ROOT/'backend/build/ros2/cloudtrace_native')
     native = start('native', [native_path, '--port', str(PORT)], env)
     await ready(native)
     fixture = start('fixture', [str(ROOT/'backend/build/ros2/ros_fixture')], env)

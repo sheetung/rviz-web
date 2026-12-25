@@ -41,12 +41,12 @@ const waitFor = async predicate => {
         }) }
       }
     })
-    const config = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../rvizweb_configs/default.rvizweb')))
+    const config = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../workspaces/default.cloudtrace')))
     config.config.displays = [{ name: '/v2_test/scan', messageType: 'sensor_msgs/msg/LaserScan', visible: true, config: {} }]
     config.config.fixedFrame = 'map'
     config.config.goal = { topic: '/v3_test/goal', x: 1.25, y: -2.5, z: 3 }
-    await page.route('**/api/v1/configs', r => r.fulfill({ json: ['default.rvizweb'] }))
-    await page.route('**/api/v1/configs/*', r => r.fulfill({ json: config }))
+    await page.route('**/api/v1/configs', r => r.fulfill({ json: ['default.cloudtrace'] }))
+    await page.route('**/api/v1/configs/*', r => r.fulfill({ json: { ...config, name: 'default.cloudtrace' } }))
     await page.route('**/api/v1/version', r => r.fulfill({ json: { version: 'stage3-test' } }))
     await page.goto(url)
     await page.waitForFunction(() => window.__test.samples > 2)

@@ -6,7 +6,7 @@ self.onmessage = (event) => {
     const decoded = decodePointCloudMessage(message, { sampleStep })
     self.postMessage(
       { topic, generation, decoded },
-      [decoded.positions.buffer]
+      [decoded.positions, decoded.colors, decoded.intensities].filter(Boolean).map(array => array.buffer)
     )
   } catch (error) {
     self.postMessage({
