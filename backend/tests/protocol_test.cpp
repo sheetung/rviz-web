@@ -1,8 +1,8 @@
-#include "rvizweb/protocol.hpp"
+#include "cloudtrace/protocol.hpp"
 #include <cstdlib>
 #include <iostream>
 #include <stdexcept>
-using namespace rvizweb;
+using namespace cloudtrace;
 void check(bool ok, const char* text) { if (!ok) throw std::runtime_error(text); }
 int main() {
   for (const auto* list : {"", " , \t,"}) {

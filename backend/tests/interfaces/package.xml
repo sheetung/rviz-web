@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <package format="3">
-  <name>rvizweb_test_interfaces</name><version>0.0.1</version>
+  <name>cloudtrace_test_interfaces</name><version>0.0.1</version>
   <description>Test-only dynamic message fixture</description>
   <maintainer email="test@example.com">CloudTrace</maintainer><license>Apache-2.0</license>
   <buildtool_depend>ament_cmake</buildtool_depend>

@@ -45,7 +45,7 @@ def make_config(patrol):
 
 
 class Ros:
-    def __init__(self, name="rvizweb_uav_simulator"):
+    def __init__(self, name="cloudtrace_uav_simulator"):
         self.version = os.environ.get("ROS_VERSION")
         if self.version == "2":
             import rclpy
@@ -108,7 +108,7 @@ def main():
     args = parser.parse_args()
     if args.resume or args.stop:
         from std_msgs.msg import Empty
-        ros = Ros("rvizweb_uav_sim_command")
+        ros = Ros("cloudtrace_uav_sim_command")
         action = "resume" if args.resume else "stop"
         publisher = ros.publisher(Empty, PREFIX+"/"+action)
         try:

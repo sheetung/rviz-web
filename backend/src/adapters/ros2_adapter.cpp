@@ -1,12 +1,12 @@
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <geometry_msgs/msg/pose_with_covariance_stamped.hpp>
 #include <geometry_msgs/msg/twist.hpp>
-#include "rvizweb/adapter.hpp"
-#include "rvizweb/messages.hpp"
-#include "rvizweb/conversion.hpp"
-#include "rvizweb/pointcloud_processing.hpp"
-#include "rvizweb/control.hpp"
-#include "rvizweb/display.hpp"
+#include "cloudtrace/adapter.hpp"
+#include "cloudtrace/messages.hpp"
+#include "cloudtrace/conversion.hpp"
+#include "cloudtrace/pointcloud_processing.hpp"
+#include "cloudtrace/control.hpp"
+#include "cloudtrace/display.hpp"
 #include "ros2_dynamic.hpp"
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/point_cloud2.hpp>
@@ -16,7 +16,7 @@
 #include <regex>
 #include <unordered_set>
 
-namespace rvizweb {
+namespace cloudtrace {
 
 class Ros2Publisher final : public RosPublisher {
  public:
@@ -56,7 +56,7 @@ class Ros2Adapter final : public RosAdapter {
  public:
   Ros2Adapter() {
     rclcpp::init(0, nullptr, rclcpp::InitOptions(), rclcpp::SignalHandlerOptions::None);
-    node_ = std::make_shared<rclcpp::Node>("rvizweb_v2");
+    node_ = std::make_shared<rclcpp::Node>("cloudtrace");
     executor_ = std::make_unique<rclcpp::executors::SingleThreadedExecutor>();
     executor_->add_node(node_);
     // Subscribe before clients connect; ROS2 static publishers offer transient-local history.
@@ -191,4 +191,4 @@ class Ros2Adapter final : public RosAdapter {
   std::atomic_bool running_{true};
 };
 std::shared_ptr<RosAdapter> make_adapter() { return std::make_shared<Ros2Adapter>(); }
-}  // namespace rvizweb
+}  // namespace cloudtrace

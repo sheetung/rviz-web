@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(rvizweb_test_interfaces)
+project(cloudtrace_test_interfaces)
 find_package(ament_cmake REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 find_package(geometry_msgs REQUIRED)

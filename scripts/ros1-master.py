@@ -27,7 +27,7 @@ def local_port(uri):
 def master_pid(uri):
     try:
         with ServerProxy(uri, transport=TimeoutTransport()) as master:
-            code, _, pid = master.getPid('/rvizweb_start')
+            code, _, pid = master.getPid('/cloudtrace_start')
             if code == 1 and isinstance(pid, int) and pid > 0:
                 return pid
     except (OSError, Error, ExpatError):
@@ -90,7 +90,7 @@ def main():
             return supervise_native(uri, args.command, stopped)
         if args.action == 'check':
             with ServerProxy(uri, transport=TimeoutTransport()) as master:
-                code, reason, _ = master.getUri('/rvizweb_start')
+                code, reason, _ = master.getUri('/cloudtrace_start')
                 if code != 1:
                     raise RuntimeError(reason)
         else:

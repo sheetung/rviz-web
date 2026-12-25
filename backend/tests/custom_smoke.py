@@ -2,20 +2,20 @@
 import asyncio
 import json
 import rclpy
-from rvizweb_test_interfaces.msg import Telemetry
+from cloudtrace_test_interfaces.msg import Telemetry
 from display_smoke import Client
 import websockets
 
 async def run():
     rclpy.init()
-    node = rclpy.create_node('rvizweb_custom_fixture')
+    node = rclpy.create_node('cloudtrace_custom_fixture')
     pub = node.create_publisher(Telemetry, '/v2_test/custom', 1)
     message = Telemetry(voltage=24.5, samples=[1.,2.,3.], flags=[True,False], label='自定义测试')
     message.velocity.x = -1.25
     try:
         async with websockets.connect('ws://127.0.0.1:18394/ws/v2/ros', proxy=None) as socket:
             client = Client(socket); await client.receive()
-            result = await client.request('topics.subscribe', topic='/v2_test/custom', type='rvizweb_test_interfaces/msg/Telemetry')
+            result = await client.request('topics.subscribe', topic='/v2_test/custom', type='cloudtrace_test_interfaces/msg/Telemetry')
             assert result['ok'], result
             for _ in range(20):
                 pub.publish(message)

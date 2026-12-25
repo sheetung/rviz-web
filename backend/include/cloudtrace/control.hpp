@@ -1,8 +1,8 @@
 #pragma once
-#include "rvizweb/protocol.hpp"
+#include "cloudtrace/protocol.hpp"
 #include <cmath>
 #include <stdexcept>
-namespace rvizweb {
+namespace cloudtrace {
 inline bool publish_type(const std::string& type) {
   return type == "geometry_msgs/msg/PoseStamped" || type == "geometry_msgs/msg/PoseWithCovarianceStamped" || type == "geometry_msgs/msg/Twist";
 }
@@ -48,4 +48,4 @@ template<class T> void fill_pose(T& target, const Json::Value& source) {
   fill_vector(target.position, source["position"]); fill_vector(target.orientation, source["orientation"]);
   target.orientation.w = source["orientation"]["w"].asDouble();
 }
-} // namespace rvizweb
+} // namespace cloudtrace

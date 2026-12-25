@@ -239,7 +239,7 @@
             panel-class="gps-mini-panel"
             :style="getSidePanelStyle('gps')"
           >
-            <GpsPanel
+            <PosePanel
               :current-odom-topic="settingsSnapshot.position.odomTopic"
             />
           </WorkbenchPanel>
@@ -332,10 +332,10 @@ import {
 } from '@element-plus/icons-vue'
 
 // 引入面板组件
-import Scene3D from '../RViz/Scene3D.vue'
-import RtspVideoOverlay from '../RViz/RtspVideoOverlay.vue'
-import GpsPanel from '../panels/GpsPanel.vue'
-import TopicConfigPanel from '../RViz/TopicConfigPanel.vue'
+import Scene3D from '../scene/Scene3D.vue'
+import RtspVideoOverlay from '../scene/RtspVideoOverlay.vue'
+import PosePanel from '../panels/PosePanel.vue'
+import TopicConfigPanel from '../scene/TopicConfigPanel.vue'
 import WorkbenchPanel from './WorkbenchPanel.vue'
 import ChartPanel from '../panels/ChartPanel.vue'
 const AsyncSettingsPanel = defineAsyncComponent(() => import('../panels/SettingsPanel.vue'))
@@ -383,7 +383,7 @@ export default {
     Monitor,
     Scene3D,
     RtspVideoOverlay,
-    GpsPanel,
+    PosePanel,
     TopicConfigPanel,
     WorkbenchPanel,
     ChartPanel,

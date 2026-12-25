@@ -11,7 +11,7 @@
 ```
 
 - `frontend/src/`：Vue 负责交互和工作区状态，Three.js 负责显示。页面只访问同源入口；代理和访问控制见 `frontend/server/` 和 `frontend/vite.config.js`。
-- `backend/src/adapters/`：每次构建选用一种 ROS。协议与共享订阅在 `backend/include/rvizweb/` 和 `backend/src/server.cpp`。控制发布必须显式授权；重连只恢复订阅，不重放指令。
+- `backend/src/adapters/`：每次构建选用一种 ROS。协议与共享订阅在 `backend/include/cloudtrace/` 和 `backend/src/server.cpp`。控制发布必须显式授权；重连只恢复订阅，不重放指令。
 - `backend/management/app/`：管理服务独立运行，不加载 ROS 消息。写工作区前校验结构和路径，原子替换文件；RTSP 凭据不得持久化。
 - `config/`：两份初始化模板。设备参数仅从根目录 `.env` 加载，显示和布局保存在 `workspaces/*.cloudtrace`。
 

@@ -1,7 +1,7 @@
 #pragma once
-#include "rvizweb/protocol.hpp"
+#include "cloudtrace/protocol.hpp"
 #include <functional>
-namespace rvizweb {
+namespace cloudtrace {
 using Sink = std::function<void(FramePtr)>;
 
 // Snapshot replay and live frames may race. Serialize per client, coalescing
@@ -59,4 +59,4 @@ class RosAdapter {
   virtual void stop() = 0;
 };
 std::shared_ptr<RosAdapter> make_adapter();
-}  // namespace rvizweb
+}  // namespace cloudtrace

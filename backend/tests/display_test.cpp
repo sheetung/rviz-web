@@ -1,7 +1,7 @@
-#include "rvizweb/display.hpp"
+#include "cloudtrace/display.hpp"
 #include "../src/adapters/ros1_dynamic.hpp"
 #include <iostream>
-using namespace rvizweb;
+using namespace cloudtrace;
 void check(bool ok, const char* message) { if (!ok) throw std::runtime_error(message); }
 int main() {
   DisplayEncoder tf("/tf_static", "tf2_msgs/msg/TFMessage");

@@ -32,8 +32,8 @@ if [[ "$startup" != true || ! -f "$build_dir/CMakeCache.txt" ||
 fi
 
 if [[ "$startup" == true ]]; then
-  cmake --build "$build_dir" --target "$native_target" --parallel "${RVIZWEB_BUILD_JOBS:-2}"
+  cmake --build "$build_dir" --target "$native_target" --parallel "${CLOUDTRACE_BUILD_JOBS:-2}"
 else
-  cmake --build "$build_dir" --parallel "${RVIZWEB_BUILD_JOBS:-2}"
+  cmake --build "$build_dir" --parallel "${CLOUDTRACE_BUILD_JOBS:-2}"
   (cd "$build_dir" && ctest --output-on-failure)
 fi

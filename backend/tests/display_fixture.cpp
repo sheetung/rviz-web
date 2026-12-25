@@ -1,5 +1,5 @@
 #include <limits>
-#if RVIZWEB_ROS_VERSION == 2
+#if CLOUDTRACE_ROS_VERSION == 2
 #include <rclcpp/rclcpp.hpp>
 #include <tf2_msgs/msg/tf_message.hpp>
 #include <sensor_msgs/msg/laser_scan.hpp>
@@ -62,12 +62,12 @@ Numbers numbers() {
   m.layout.dim[0].stride = 3; m.data = {1.25, -2.5, 42}; return m;
 }
 int main(int argc, char** argv) {
-#if RVIZWEB_ROS_VERSION == 2
-  rclcpp::init(argc, argv); auto node = std::make_shared<rclcpp::Node>("rvizweb_display_fixture");
+#if CLOUDTRACE_ROS_VERSION == 2
+  rclcpp::init(argc, argv); auto node = std::make_shared<rclcpp::Node>("cloudtrace_display_fixture");
 #define PUB(T, name, latched) node->create_publisher<T>(name, latched ? rclcpp::QoS(10).reliable().transient_local() : rclcpp::QoS(10).best_effort())
 #define SEND(p, m) p->publish(m)
 #else
-  ros::init(argc, argv, "rvizweb_display_fixture"); ros::NodeHandle node;
+  ros::init(argc, argv, "cloudtrace_display_fixture"); ros::NodeHandle node;
 #define PUB(T, name, latched) node.advertise<T>(name, 10, latched)
 #define SEND(p, m) p.publish(m)
 #endif
@@ -80,13 +80,13 @@ int main(int argc, char** argv) {
   auto volatile_maps = PUB(Grid, "/v2_test/map_volatile", false);
   auto marks = PUB(Marker, "/v2_test/marker", false);
   auto arrays = PUB(Markers, "/v2_test/markers", false);
-#if RVIZWEB_ROS_VERSION == 2
+#if CLOUDTRACE_ROS_VERSION == 2
   auto best_effort_map = node->create_publisher<Grid>("/v2_test/map_best_effort", rclcpp::QoS(1).best_effort().transient_local());
 #endif
   auto values = PUB(Numbers, "/v2_test/numbers", false);
-#if RVIZWEB_ROS_VERSION == 1
+#if CLOUDTRACE_ROS_VERSION == 1
   topic_tools::ShapeShifter custom;
-  custom.morph("12345678901234567890123456789012", "rvizweb_test_interfaces/Telemetry",
+  custom.morph("12345678901234567890123456789012", "cloudtrace_test_interfaces/Telemetry",
       "float64 voltage\ngeometry_msgs/Vector3 velocity\nfloat32[] samples\nbool[] flags\nstring label\n===\nMSG: geometry_msgs/Vector3\nfloat64 x\nfloat64 y\nfloat64 z\n", "1");
   std::vector<uint8_t> bytes;
   auto append = [&](const auto& value) { const auto* p = reinterpret_cast<const uint8_t*>(&value); bytes.insert(bytes.end(), p, p + sizeof(value)); };
@@ -104,15 +104,15 @@ int main(int argc, char** argv) {
     SEND(scans, scan()); SEND(paths, path()); SEND(volatile_maps, grid());
     SEND(marks, marker(tick % 2));
     Markers m; m.markers.push_back(marker(2)); m.markers.push_back(marker(3)); SEND(arrays, m);
-#if RVIZWEB_ROS_VERSION == 2
+#if CLOUDTRACE_ROS_VERSION == 2
     best_effort_map->publish(grid());
 #endif
     SEND(values, numbers());
-#if RVIZWEB_ROS_VERSION == 1
+#if CLOUDTRACE_ROS_VERSION == 1
     custom_pub.publish(custom);
 #endif
   };
-#if RVIZWEB_ROS_VERSION == 2
+#if CLOUDTRACE_ROS_VERSION == 2
   auto timer = node->create_wall_timer(std::chrono::milliseconds(100), step);
   rclcpp::spin(node); rclcpp::shutdown();
 #else

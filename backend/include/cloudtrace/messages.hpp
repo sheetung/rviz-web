@@ -1,8 +1,8 @@
 #pragma once
-#include "rvizweb/protocol.hpp"
+#include "cloudtrace/protocol.hpp"
 #include <cmath>
 #include <stdexcept>
-namespace rvizweb {
+namespace cloudtrace {
 inline Json::Value number(double value) { return std::isfinite(value) ? Json::Value(value) : Json::Value(); }
 template<class T> Json::Value vector(const T& p) {
   Json::Value j; j["x"] = number(p.x); j["y"] = number(p.y); j["z"] = number(p.z); return j;
@@ -37,7 +37,7 @@ template<class T> FramePtr pointcloud(const T& m, const std::string& topic, cons
   event["topic"] = topic; event["type"] = "sensor_msgs/msg/PointCloud2";
   auto& j = event["msg"];
   j["header"]["stamp"] = time; j["header"]["frame_id"] = m.header.frame_id;
-#if RVIZWEB_ROS_VERSION == 1
+#if CLOUDTRACE_ROS_VERSION == 1
   // Some ROS 1 mapping nodes publish every delta with a zero timestamp.
   j["header"]["seq"] = m.header.seq;
 #endif
@@ -59,4 +59,4 @@ template<class T> FramePtr pointcloud(const T& m, const std::string& topic, cons
   }
   return pointcloud_frame(event, m.data);
 }
-}  // namespace rvizweb
+}  // namespace cloudtrace

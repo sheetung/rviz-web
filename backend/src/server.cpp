@@ -1,6 +1,6 @@
-#include "rvizweb/server.hpp"
-#include "rvizweb/pointcloud_processing.hpp"
-#include "rvizweb/control.hpp"
+#include "cloudtrace/server.hpp"
+#include "cloudtrace/pointcloud_processing.hpp"
+#include "cloudtrace/control.hpp"
 #include <regex>
 #include <boost/asio.hpp>
 #include <boost/beast.hpp>
@@ -12,7 +12,7 @@
 #include <fnmatch.h>
 #include <sstream>
 
-namespace rvizweb {
+namespace cloudtrace {
 namespace net = boost::asio;
 namespace beast = boost::beast;
 namespace http = beast::http;
@@ -512,4 +512,4 @@ void listen(net::io_context& io, std::shared_ptr<RosAdapter> adapter,
             const std::string& address, uint16_t port, const std::vector<std::string>& origins) {
   std::make_shared<Listener>(io, std::move(adapter), tcp::endpoint(net::ip::make_address(address), port), origins)->accept();
 }
-}  // namespace rvizweb
+}  // namespace cloudtrace

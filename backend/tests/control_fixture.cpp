@@ -1,7 +1,7 @@
-#include "rvizweb/messages.hpp"
+#include "cloudtrace/messages.hpp"
 #include <fstream>
 #include <iostream>
-#if RVIZWEB_ROS_VERSION == 2
+#if CLOUDTRACE_ROS_VERSION == 2
 #include <rclcpp/rclcpp.hpp>
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <geometry_msgs/msg/pose_with_covariance_stamped.hpp>
@@ -18,10 +18,10 @@ using Goal = geometry_msgs::PoseStamped;
 using Initial = geometry_msgs::PoseWithCovarianceStamped;
 using Twist = geometry_msgs::Twist;
 #endif
-using namespace rvizweb;
+using namespace cloudtrace;
 template<class T> Json::Value header(const T& m) {
   Json::Value j; j["frame_id"] = m.header.frame_id;
-#if RVIZWEB_ROS_VERSION == 2
+#if CLOUDTRACE_ROS_VERSION == 2
   j["stamp"] = stamp(m.header.stamp.sec, m.header.stamp.nanosec);
 #else
   j["stamp"] = stamp(m.header.stamp.sec, m.header.stamp.nsec);
@@ -36,7 +36,7 @@ void record(const std::string& topic, const Json::Value& message) {
   std::cout << json(event) << std::endl;
 }
 int main(int argc, char** argv) {
-  const std::string late_flag = argc > 1 ? argv[1] : "/tmp/rviz-v3-late-subscriber";
+  const std::string late_flag = argc > 1 ? argv[1] : "/tmp/cloudtrace-v3-late-subscriber";
   auto goal_callback = [](const std::string& topic) { return [topic](auto m) {
     Json::Value j; j["header"] = header(*m); j["pose"] = pose(m->pose); record(topic, j);
   }; };
@@ -44,15 +44,15 @@ int main(int argc, char** argv) {
     Json::Value j; j["header"] = header(*m); j["pose"]["pose"] = pose(m->pose.pose);
     j["pose"]["covariance"] = numbers(m->pose.covariance); record(topic, j);
   }; };
-#if RVIZWEB_ROS_VERSION == 2
-  rclcpp::init(argc, argv); auto node = std::make_shared<rclcpp::Node>("rvizweb_control_receiver");
+#if CLOUDTRACE_ROS_VERSION == 2
+  rclcpp::init(argc, argv); auto node = std::make_shared<rclcpp::Node>("cloudtrace_control_receiver");
 #define SUB(T, topic, callback) node->create_subscription<T>(topic, rclcpp::QoS(100).reliable().durability_volatile(), callback)
 #else
-  ros::init(argc, argv, "rvizweb_control_receiver"); ros::NodeHandle node;
+  ros::init(argc, argv, "cloudtrace_control_receiver"); ros::NodeHandle node;
 #define SUB(T, topic, callback) node.subscribe<T>(topic, 100, callback)
 #endif
   // Concrete pointer signatures work in both roscpp and rclcpp.
-#if RVIZWEB_ROS_VERSION == 2
+#if CLOUDTRACE_ROS_VERSION == 2
   using GoalPtr = Goal::ConstSharedPtr; using InitialPtr = Initial::ConstSharedPtr; using TwistPtr = Twist::ConstSharedPtr;
 #else
   using GoalPtr = Goal::ConstPtr; using InitialPtr = Initial::ConstPtr; using TwistPtr = Twist::ConstPtr;
@@ -66,7 +66,7 @@ int main(int argc, char** argv) {
   size_t previous_count = size_t(-1);
   auto step = [&] {
     if (!late && std::ifstream(late_flag).good()) late = SUB(Goal, "/v3_test/late", [goal_callback](GoalPtr m) { goal_callback("/v3_test/late")(m); });
-#if RVIZWEB_ROS_VERSION == 2
+#if CLOUDTRACE_ROS_VERSION == 2
     const auto count = g->get_publisher_count();
 #else
     const auto count = g.getNumPublishers();
@@ -76,7 +76,7 @@ int main(int argc, char** argv) {
       previous_count = count;
     }
   };
-#if RVIZWEB_ROS_VERSION == 2
+#if CLOUDTRACE_ROS_VERSION == 2
   auto timer = node->create_wall_timer(std::chrono::milliseconds(50), step); rclcpp::spin(node); rclcpp::shutdown();
 #else
   ros::Rate rate(20); while (ros::ok()) { ros::spinOnce(); step(); rate.sleep(); }

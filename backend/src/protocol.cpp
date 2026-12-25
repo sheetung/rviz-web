@@ -1,10 +1,10 @@
-#include "rvizweb/version.hpp"
-#include "rvizweb/protocol.hpp"
+#include "cloudtrace/version.hpp"
+#include "cloudtrace/protocol.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include <stdexcept>
 
-namespace rvizweb {
+namespace cloudtrace {
 std::string json(const Json::Value& value) {
   Json::StreamWriterBuilder writer;
   writer["indentation"] = "";
@@ -178,4 +178,4 @@ Json::Value Outbox::stats() const {
   }
   return j;
 }
-}  // namespace rvizweb
+}  // namespace cloudtrace

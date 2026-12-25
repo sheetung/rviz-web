@@ -1,11 +1,11 @@
 #pragma once
-#include "rvizweb/adapter.hpp"
+#include "cloudtrace/adapter.hpp"
 #include <algorithm>
 #include <chrono>
 #include <stdexcept>
 #include <tuple>
 
-namespace rvizweb {
+namespace cloudtrace {
 // Share only identical requested topic/type/QoS. auto and explicit QoS stay
 // separate, since auto is resolved by the ROS adapter at creation time.
 class SharedAdapter final : public RosAdapter {
@@ -200,4 +200,4 @@ class SharedAdapter final : public RosAdapter {
   std::map<Key, std::weak_ptr<Entry>> entries_;
   std::shared_ptr<std::atomic_size_t> cache_bytes_ = std::make_shared<std::atomic_size_t>(0);
 };
-} // namespace rvizweb
+} // namespace cloudtrace

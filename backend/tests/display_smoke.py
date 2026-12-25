@@ -48,7 +48,7 @@ async def run(url, middleware, output):
         if middleware == 'ros2':
             TYPES['/v2_test/map_best_effort'] = 'nav_msgs/msg/OccupancyGrid'
         if middleware == 'ros1':
-            TYPES['/v2_test/custom'] = 'rvizweb_test_interfaces/msg/Telemetry'
+            TYPES['/v2_test/custom'] = 'cloudtrace_test_interfaces/msg/Telemetry'
         for topic, msg_type in TYPES.items():
             response = await client.request('topics.subscribe', topic=topic, type=msg_type)
             assert response['ok'], response

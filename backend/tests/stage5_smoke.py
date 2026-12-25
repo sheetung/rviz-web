@@ -34,7 +34,7 @@ def http(path):
 
 
 def start(name, args, env):
-    log = open(f'/tmp/rviz-stage5-{name}.log', 'w')
+    log = open(f'/tmp/cloudtrace-stage5-{name}.log', 'w')
     LOGS.append(log)
     process = subprocess.Popen(args, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
     CHILDREN.append(process)
@@ -53,7 +53,7 @@ def stop(process):
 
 async def ready(process):
     for _ in range(100):
-        assert process.poll() is None, 'Native process exited; see /tmp/rviz-stage5-*.log'
+        assert process.poll() is None, 'Native process exited; see /tmp/cloudtrace-stage5-*.log'
         try:
             if http('health')['ready']:
                 return
@@ -161,7 +161,7 @@ async def check_delta_burst(node):
 
 async def run(args):
     # Do not inherit a real robot's domain or processing settings.
-    env = {k:v for k,v in os.environ.items() if not k.startswith('RVIZWEB_POINTCLOUD_')}
+    env = {k:v for k,v in os.environ.items() if not k.startswith('CLOUDTRACE_POINTCLOUD_')}
     env.update(ROS_DOMAIN_ID='197', ROS_LOCALHOST_ONLY='1', OPENBLAS_NUM_THREADS='1', OMP_NUM_THREADS='1')
     os.environ.update(ROS_DOMAIN_ID='197', ROS_LOCALHOST_ONLY='1')
     with socket.socket() as probe:
@@ -188,7 +188,7 @@ async def run(args):
     import rclpy
     from sensor_msgs.msg import PointCloud2, PointField
     rclpy.init()
-    node = rclpy.create_node('rvizweb_stage5_observer')
+    node = rclpy.create_node('cloudtrace_stage5_observer')
     await expect_reader(node, '/v2_test/points', 'BEST_EFFORT')
     # The fixture offers best-effort only. Incremental mode must still match it.
     await request(first, 'topics.unsubscribe', topic='/v2_test/points')
@@ -224,8 +224,8 @@ async def run(args):
     rclpy.shutdown()
     stop(native)
     # Explicit filtering and rate limiting, retaining intensity and original timestamp.
-    filtered_env = dict(env, RVIZWEB_POINTCLOUD_MAX_HZ='2', RVIZWEB_POINTCLOUD_VOXEL_SIZE='1',
-                        RVIZWEB_POINTCLOUD_CROP='0,0,0,3,3,3', RVIZWEB_POINTCLOUD_TOPICS='/v2_test/points')
+    filtered_env = dict(env, CLOUDTRACE_POINTCLOUD_MAX_HZ='2', CLOUDTRACE_POINTCLOUD_VOXEL_SIZE='1',
+                        CLOUDTRACE_POINTCLOUD_CROP='0,0,0,3,3,3', CLOUDTRACE_POINTCLOUD_TOPICS='/v2_test/points')
     native = start('filtered', [native_path, '--port', str(PORT)], filtered_env)
     await ready(native)
     fixture = start('fixture-filtered', [str(ROOT/'backend/build/ros2/ros_fixture')], env)
@@ -295,7 +295,7 @@ async def run(args):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--duration', type=int, default=180)
-    parser.add_argument('--output', default='/tmp/rviz-stage5-results.json')
+    parser.add_argument('--output', default='/tmp/cloudtrace-stage5-results.json')
     args = parser.parse_args()
     if args.duration < 10:
         parser.error('duration must be at least 10 seconds')

@@ -1,11 +1,11 @@
 #pragma once
-#include "rvizweb/adapter.hpp"
+#include "cloudtrace/adapter.hpp"
 #include <chrono>
 #include <algorithm>
 #include <map>
 #include <mutex>
 
-namespace rvizweb {
+namespace cloudtrace {
 // Snapshot state before enqueueing: dropping an intermediate display frame must
 // not drop a TF edge, a Marker ADD, or a DELETE. Each encoder is ROS-thread owned.
 class DisplayEncoder {
@@ -113,4 +113,4 @@ class ReplayStream {
   uint64_t sequence_ = 0;
   std::vector<std::weak_ptr<LatestSink>> sinks_;
 };
-} // namespace rvizweb
+} // namespace cloudtrace

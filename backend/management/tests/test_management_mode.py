@@ -6,7 +6,6 @@ from app import main
 @pytest.mark.asyncio
 async def test_management_is_always_independent_of_ros(monkeypatch):
     monkeypatch.delenv("ROS_VERSION", raising=False)
-    monkeypatch.delenv("RVIZWEB_ROS_BACKEND", raising=False)
     shutdown = AsyncMock()
     monkeypatch.setattr(main.video, "shutdown_video_streams", shutdown)
     before = {name for name in sys.modules if name.startswith(("rclpy", "rospy"))}

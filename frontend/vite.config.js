@@ -13,7 +13,7 @@ const frontendVersion = frontendPackage.version || '0.0.0+unknown'
 // Only the launcher reads .env. Expose the fallback workspace, not ROS paths or permissions.
 const access = process.env.WEB_ACCESS || 'local'
 const management = 'http://127.0.0.1:8000'
-const native = 'http://127.0.0.1:' + (process.env.RVIZWEB_BENCHMARK_PORT || '8082')
+const native = 'http://127.0.0.1:' + (process.env.CLOUDTRACE_BENCHMARK_PORT || '8082')
 const web = {
   host: access === 'lan' ? '0.0.0.0' : '127.0.0.1',
   port: Number(process.env.WEB_PORT || 3000),

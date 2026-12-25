@@ -1,5 +1,5 @@
 #include <cstring>
-#if RVIZWEB_ROS_VERSION == 2
+#if CLOUDTRACE_ROS_VERSION == 2
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/point_cloud2.hpp>
 #include <nav_msgs/msg/odometry.hpp>
@@ -17,7 +17,7 @@ Cloud cloud() {
   Cloud m;
   m.header.frame_id = "map";
   m.header.stamp.sec = 777;
-#if RVIZWEB_ROS_VERSION == 2
+#if CLOUDTRACE_ROS_VERSION == 2
   m.header.stamp.nanosec = 1234;
 #else
   m.header.stamp.nsec = 1234;
@@ -44,9 +44,9 @@ Odom odometry() {
   return m;
 }
 int main(int argc, char** argv) {
-#if RVIZWEB_ROS_VERSION == 2
+#if CLOUDTRACE_ROS_VERSION == 2
   rclcpp::init(argc, argv);
-  auto node = std::make_shared<rclcpp::Node>("rvizweb_v2_fixture");
+  auto node = std::make_shared<rclcpp::Node>("cloudtrace_fixture");
   auto pc = node->create_publisher<Cloud>("/v2_test/points", rclcpp::QoS(1).best_effort());
   auto od = node->create_publisher<Odom>("/v2_test/odom", 1);
   auto timer = node->create_wall_timer(std::chrono::milliseconds(100), [&] {
@@ -55,7 +55,7 @@ int main(int argc, char** argv) {
   rclcpp::spin(node);
   rclcpp::shutdown();
 #else
-  ros::init(argc, argv, "rvizweb_v2_fixture");
+  ros::init(argc, argv, "cloudtrace_fixture");
   ros::NodeHandle node;
   auto pc = node.advertise<Cloud>("/v2_test/points", 1);
   auto od = node.advertise<Odom>("/v2_test/odom", 1);

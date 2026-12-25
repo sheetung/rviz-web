@@ -42,19 +42,19 @@ ROS 只读不限制工作区保存、删除或相机连接。没有账户鉴权�
 | `ROS_SUBSCRIBE_TOPIC_ALLOWLIST` | 默认 `*`；逗号分隔的 glob，空值禁止全部订阅 |
 | `ROS1_AUTOSTART_MASTER=true` | 只允许启动回环地址上的 Master，需额外依赖，见 [ROS 1 指南](ros1-testing.md) |
 | `ROS_LOCALHOST_ONLY=1`、`RMW_IMPLEMENTATION` | ROS 2 的 DDS 隔离和中间件选择，与网页访问范围无关 |
-| `RVIZWEB_POINTCLOUD_TOPICS`、`RVIZWEB_POINTCLOUD_MAX_HZ`、`RVIZWEB_POINTCLOUD_VOXEL_SIZE`、`RVIZWEB_POINTCLOUD_CROP` | [点云限频、降采样和裁剪](#可选点云处理)，默认不处理 |
+| `CLOUDTRACE_POINTCLOUD_TOPICS`、`CLOUDTRACE_POINTCLOUD_MAX_HZ`、`CLOUDTRACE_POINTCLOUD_VOXEL_SIZE`、`CLOUDTRACE_POINTCLOUD_CROP` | [点云限频、降采样和裁剪](#可选点云处理)，默认不处理 |
 
-仅安装时需要的下载源不写在 `.env`。可在当前终端为 `./start.sh sync` 设置 `NODE_DOWNLOAD_URLS`（空格分隔的 HTTPS 源）、`NPM_CONFIG_REGISTRY` 或 `RVIZWEB_UV_INSTALL_INDEX`（仅在缺少 uv 时通过 pip 安装 uv）。
+仅安装时需要的下载源不写在 `.env`。可在当前终端为 `./start.sh sync` 设置 `NODE_DOWNLOAD_URLS`（空格分隔的 HTTPS 源）、`NPM_CONFIG_REGISTRY` 或 `CLOUDTRACE_UV_INSTALL_INDEX`（仅在缺少 uv 时通过 pip 安装 uv）。
 
 ## 可选点云处理
 
 默认关闭，原始点云字节、字段、行填充、大小端和时间戳保持原样。需要时在 `.env` 中设置并重新启动：
 
 ```dotenv
-RVIZWEB_POINTCLOUD_TOPICS=/sim/uav/points
-RVIZWEB_POINTCLOUD_MAX_HZ=5
-RVIZWEB_POINTCLOUD_VOXEL_SIZE=0.15
-RVIZWEB_POINTCLOUD_CROP=-20,-20,-5,20,20,10
+CLOUDTRACE_POINTCLOUD_TOPICS=/sim/uav/points
+CLOUDTRACE_POINTCLOUD_MAX_HZ=5
+CLOUDTRACE_POINTCLOUD_VOXEL_SIZE=0.15
+CLOUDTRACE_POINTCLOUD_CROP=-20,-20,-5,20,20,10
 ```
 
 - TOPICS：逗号分隔的 glob 模式；默认 `*`。仅匹配的话题使用这些设置，建议明确指定扫描话题，避免无意改变完整地图。

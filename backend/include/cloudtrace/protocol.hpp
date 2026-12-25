@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace rvizweb {
+namespace cloudtrace {
 constexpr std::size_t max_frame_bytes = 16 * 1024 * 1024;
 constexpr std::size_t max_request_bytes = 64 * 1024;
 // Absorb ~100 ms of 10 Hz deltas at 32x playback without preallocating frames.
@@ -56,4 +56,4 @@ class Outbox {
   uint64_t replaced_ = 0, evicted_ = 0, oversized_ = 0;
   std::map<std::string, uint64_t> topic_drops_;
 };
-}  // namespace rvizweb
+}  // namespace cloudtrace

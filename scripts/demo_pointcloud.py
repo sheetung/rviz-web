@@ -73,7 +73,7 @@ def main():
         parser.error('--range must exceed 0.15 meters')
     if not args.frame or not args.sensor_frame or args.frame == args.sensor_frame:
         parser.error('World and sensor frames must be nonempty and different')
-    rospy.init_node('rvizweb_demo_pointcloud', anonymous=True)
+    rospy.init_node('cloudtrace_demo_pointcloud', anonymous=True)
     publisher = rospy.Publisher(args.topic, PointCloud2, queue_size=1)
     odom_publisher = rospy.Publisher(args.odom_topic, Odometry, queue_size=1)
     tf_publisher = rospy.Publisher('/tf', TFMessage, queue_size=1)

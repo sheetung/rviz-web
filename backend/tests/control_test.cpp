@@ -1,7 +1,7 @@
-#include "rvizweb/control.hpp"
+#include "cloudtrace/control.hpp"
 #include <iostream>
 #include <limits>
-using namespace rvizweb;
+using namespace cloudtrace;
 void require(bool ok) { if (!ok) throw std::runtime_error("control validation test failed"); }
 int main() {
   auto pose = parse(R"({"header":{"frame_id":"map","stamp":{"sec":777,"nanosec":123}},"pose":{"position":{"x":1,"y":-2,"z":3},"orientation":{"x":0,"y":0,"z":0,"w":1}}})");

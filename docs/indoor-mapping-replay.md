@@ -10,7 +10,7 @@
 
 ```bash
 source /opt/ros/humble/setup.bash
-ros2 bag play /home/ubt/Documents/rviz2-web/local_data/IndoorOffice1_accumulating_01/map_bag
+ros2 bag play ./local_data/IndoorOffice1_accumulating_01/map_bag
 ```
 
 网页保持 PointCloud2 `/mapping/map_points`、Fixed Frame `map`。只播放一个地图包，

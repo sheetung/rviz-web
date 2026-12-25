@@ -4,7 +4,7 @@
 
 ```bash
 source /opt/ros/humble/setup.bash
-ros2 bag play /home/ubt/Documents/rviz2-web/local_data/OutdoorRoad_cut0_tracking_01
+ros2 bag play ./local_data/OutdoorRoad_cut0_tracking_01
 ```
 
 网页 Global Options：Fixed Frame `map`，Follow Frame `mapping_lidar`，
@@ -54,7 +54,7 @@ XYZ 轨迹跨度约 14.65 / 69.61 / 0.61 m，相邻位姿最大平移 0.163 m。
 
 ```bash
 source /opt/ros/humble/setup.bash
-ros2 bag play /home/ubt/Documents/rviz2-web/local_data/OutdoorRoad_cut0_accumulating_01/map_bag
+ros2 bag play ./local_data/OutdoorRoad_cut0_accumulating_01/map_bag
 ```
 
 播放器与后端的 ROS Domain 保持一致；先停止室内/旧地图回放，避免同名话题混流。

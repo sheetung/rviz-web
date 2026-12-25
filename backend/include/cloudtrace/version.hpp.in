@@ -1,0 +1,2 @@
+#pragma once
+namespace cloudtrace { inline constexpr const char* backend_version = "@CLOUDTRACE_VERSION@"; }

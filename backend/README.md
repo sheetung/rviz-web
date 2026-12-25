@@ -40,9 +40,9 @@ backend/scripts/build.sh
 只编译协议测试，不依赖 ROS：
 
 ```bash
-cmake -S backend -B /tmp/rviz-v2-protocol -DRVIZWEB_WITH_ROS=OFF
-cmake --build /tmp/rviz-v2-protocol
-ctest --test-dir /tmp/rviz-v2-protocol --output-on-failure
+cmake -S backend -B /tmp/cloudtrace-v2-protocol -DCLOUDTRACE_WITH_ROS=OFF
+cmake --build /tmp/cloudtrace-v2-protocol
+ctest --test-dir /tmp/cloudtrace-v2-protocol --output-on-failure
 ```
 
 ## 一键启动

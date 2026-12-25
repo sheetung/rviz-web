@@ -161,7 +161,7 @@ async def scenario(case, args, index):
         url = f'ws://127.0.0.1:{args.port}'+'/ws/v2/ros'
         if case.get('browser'):
             env['BROWSER_GL']=case.get('gl','swiftshader')
-            env.update(RVIZWEB_BENCHMARK_PORT=str(args.port), WEB_ACCESS='local')
+            env.update(CLOUDTRACE_BENCHMARK_PORT=str(args.port), WEB_ACCESS='local')
             preview_cmd = ['node', str(ROOT/'frontend/node_modules/vite/bin/vite.js'), 'preview', '--host', '127.0.0.1', '--port', str(args.port+2)]
             preview_log=(target/'preview.log').open('w'); logs.append(preview_log)
             processes['preview']=subprocess.Popen(preview_cmd, cwd=ROOT/'frontend', env=env, stdout=preview_log, stderr=subprocess.STDOUT, start_new_session=True)
@@ -298,8 +298,8 @@ async def main(args):
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--plan',type=Path,required=True);p.add_argument('--output',type=Path,required=True)
-    p.add_argument('--maps',type=Path,default=Path('/tmp/rviz-map-bench'))
-    p.add_argument('--source',type=Path,default=Path('/tmp/rviz-map-bench/build/map_source'))
+    p.add_argument('--maps',type=Path,default=Path('/tmp/cloudtrace-map-bench'))
+    p.add_argument('--source',type=Path,default=Path('/tmp/cloudtrace-map-bench/build/map_source'))
     p.add_argument('--native',type=Path,default=ROOT/'backend/build/ros2/cloudtrace_native')
     p.add_argument('--dds-profile',type=Path)
     p.add_argument('--domain',type=int,default=191);p.add_argument('--port',type=int,default=18191)

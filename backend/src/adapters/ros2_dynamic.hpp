@@ -1,5 +1,5 @@
 #pragma once
-#include "rvizweb/messages.hpp"
+#include "cloudtrace/messages.hpp"
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp/typesupport_helpers.hpp>
 #include <rmw/rmw.h>
@@ -7,7 +7,7 @@
 #include <rosidl_typesupport_introspection_cpp/field_types.hpp>
 #include <codecvt>
 #include <locale>
-namespace rvizweb {
+namespace cloudtrace {
 class Ros2Dynamic {
   using Members = rosidl_typesupport_introspection_cpp::MessageMembers;
   using Member = rosidl_typesupport_introspection_cpp::MessageMember;
@@ -94,4 +94,4 @@ class Ros2Dynamic {
   const Members* members_;
   const rosidl_message_type_support_t* support_;
 };
-} // namespace rvizweb
+} // namespace cloudtrace

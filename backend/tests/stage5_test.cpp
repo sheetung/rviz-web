@@ -1,10 +1,10 @@
-#include "rvizweb/shared_adapter.hpp"
-#include "rvizweb/conversion.hpp"
-#include "rvizweb/pointcloud_processing.hpp"
+#include "cloudtrace/shared_adapter.hpp"
+#include "cloudtrace/conversion.hpp"
+#include "cloudtrace/pointcloud_processing.hpp"
 #include <iostream>
 #include <future>
 #include <thread>
-using namespace rvizweb;
+using namespace cloudtrace;
 void check(bool b, const char* why) { if (!b) throw std::runtime_error(why); }
 struct Fake : RosAdapter {
   unsigned created = 0; std::vector<Sink> sinks; std::vector<std::weak_ptr<void>> handles;
@@ -192,9 +192,9 @@ int main() {
   PointOptions excluded; excluded.topics="/other"; excluded.voxel=1;
   PointEncoder selection(excluded); auto original=cloud(false);
   check(selection.encode(original,"/pc",stamp(0,0))->bytes==pointcloud(original,"/pc",stamp(0,0))->bytes, "unselected topics untouched");
-  setenv("RVIZWEB_POINTCLOUD_MAX_HZ","nan",1);
+  setenv("CLOUDTRACE_POINTCLOUD_MAX_HZ","nan",1);
   bool invalid=false; try { PointOptions::environment(); } catch(const std::invalid_argument&) { invalid=true; }
-  unsetenv("RVIZWEB_POINTCLOUD_MAX_HZ"); check(invalid,"invalid process settings rejected");
+  unsetenv("CLOUDTRACE_POINTCLOUD_MAX_HZ"); check(invalid,"invalid process settings rejected");
   Outbox box; auto active=std::make_shared<std::atomic_bool>(true);
   box.data("/a",f,active); box.data("/a",f,active);
   check(box.stats()["replaced_frames"].asUInt64()==1 && box.stats()["data_topics"].asUInt64()==1, "queue diagnostics");

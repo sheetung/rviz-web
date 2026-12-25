@@ -1,12 +1,12 @@
 #include <geometry_msgs/PoseStamped.h>
 #include <geometry_msgs/PoseWithCovarianceStamped.h>
 #include <geometry_msgs/Twist.h>
-#include "rvizweb/adapter.hpp"
-#include "rvizweb/messages.hpp"
-#include "rvizweb/conversion.hpp"
-#include "rvizweb/pointcloud_processing.hpp"
-#include "rvizweb/control.hpp"
-#include "rvizweb/display.hpp"
+#include "cloudtrace/adapter.hpp"
+#include "cloudtrace/messages.hpp"
+#include "cloudtrace/conversion.hpp"
+#include "cloudtrace/pointcloud_processing.hpp"
+#include "cloudtrace/control.hpp"
+#include "cloudtrace/display.hpp"
 #include "ros1_dynamic.hpp"
 #include <topic_tools/shape_shifter.h>
 #include <regex>
@@ -16,7 +16,7 @@
 #include <nav_msgs/Odometry.h>
 #include <iostream>
 
-namespace rvizweb {
+namespace cloudtrace {
 
 class Ros1Publisher final : public RosPublisher {
  public:
@@ -51,7 +51,7 @@ class Ros1Adapter final : public RosAdapter {
  public:
   Ros1Adapter() {
     ros::M_string remappings;
-    ros::init(remappings, "rvizweb_v2", ros::init_options::NoSigintHandler);
+    ros::init(remappings, "cloudtrace", ros::init_options::NoSigintHandler);
     // roscpp otherwise retries Master registrations and topic discovery
     // indefinitely on the same thread that serves every WebSocket client.
     ros::master::setRetryTimeout(ros::WallDuration(0.5));
@@ -157,4 +157,4 @@ class Ros1Adapter final : public RosAdapter {
   std::unique_ptr<ros::AsyncSpinner> spinner_;
 };
 std::shared_ptr<RosAdapter> make_adapter() { return std::make_shared<Ros1Adapter>(); }
-}  // namespace rvizweb
+}  // namespace cloudtrace

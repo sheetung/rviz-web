@@ -20,7 +20,7 @@ FILES = (
     "backend/tests/interfaces/CMakeLists.txt", "backend/tests/interfaces/package.xml",
     "scripts/benchmarks/CMakeLists.txt", "scripts/benchmarks/fastdds-shm.xml",
     "backend/CMakeLists.txt", "backend/README.md", "backend/VERSION",
-    "backend/include/rvizweb/version.hpp.in",
+    "backend/include/cloudtrace/version.hpp.in",
     "workspaces/default.cloudtrace",
 )
 TREES = (

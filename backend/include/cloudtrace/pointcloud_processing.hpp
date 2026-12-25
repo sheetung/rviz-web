@@ -1,5 +1,5 @@
 #pragma once
-#include "rvizweb/messages.hpp"
+#include "cloudtrace/messages.hpp"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -9,7 +9,7 @@
 #include <set>
 #include <fnmatch.h>
 
-namespace rvizweb {
+namespace cloudtrace {
 struct PointOptions {
   double rate = 0, voxel = 0;
   bool crop = false;
@@ -25,10 +25,10 @@ struct PointOptions {
         throw std::invalid_argument(std::string(name) + " is outside its supported range");
       return n;
     };
-    o.rate = read("RVIZWEB_POINTCLOUD_MAX_HZ", 200);
-    o.voxel = read("RVIZWEB_POINTCLOUD_VOXEL_SIZE", 100);
-    if (const auto* value = std::getenv("RVIZWEB_POINTCLOUD_TOPICS")) o.topics = value;
-    if (const auto* value = std::getenv("RVIZWEB_POINTCLOUD_CROP")) {
+    o.rate = read("CLOUDTRACE_POINTCLOUD_MAX_HZ", 200);
+    o.voxel = read("CLOUDTRACE_POINTCLOUD_VOXEL_SIZE", 100);
+    if (const auto* value = std::getenv("CLOUDTRACE_POINTCLOUD_TOPICS")) o.topics = value;
+    if (const auto* value = std::getenv("CLOUDTRACE_POINTCLOUD_CROP")) {
       if (*value) {
         std::string text(value); std::replace(text.begin(), text.end(), ',', ' ');
         std::istringstream in(text);
@@ -121,4 +121,4 @@ class PointEncoder {
   PointOptions options_;
   std::chrono::steady_clock::time_point last_{};
 };
-} // namespace rvizweb
+} // namespace cloudtrace

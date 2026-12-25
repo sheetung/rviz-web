@@ -1,10 +1,10 @@
 #pragma once
-#include "rvizweb/messages.hpp"
+#include "cloudtrace/messages.hpp"
 #include <charconv>
 #include <map>
 #include <sstream>
 #include <cstring>
-namespace rvizweb {
+namespace cloudtrace {
 // Decode ROS1's wire format from the publisher's connection-header definition.
 // This supports workspace messages without generating/linking their C++ types.
 class Ros1Dynamic {
@@ -111,4 +111,4 @@ class Ros1Dynamic {
   std::string root_;
   std::map<std::string, std::vector<Field>> fields_;
 };
-} // namespace rvizweb
+} // namespace cloudtrace

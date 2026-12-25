@@ -1,9 +1,9 @@
 #pragma once
-#include "rvizweb/protocol.hpp"
+#include "cloudtrace/protocol.hpp"
 #include <chrono>
 #include <stdexcept>
 
-namespace rvizweb {
+namespace cloudtrace {
 // Capture conversion failures without killing the ROS executor. Errors use the
 // same bounded topic lane as samples, never the command acknowledgement queue.
 template<class F> FramePtr converted(const std::string& topic, F encode) {
@@ -22,4 +22,4 @@ template<class F> FramePtr converted(const std::string& topic, F encode) {
   frame->conversion_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
   return frame;
 }
-} // namespace rvizweb
+} // namespace cloudtrace
