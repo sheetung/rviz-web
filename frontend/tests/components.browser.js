@@ -186,8 +186,8 @@ async function workbench() {
     vm.onFollowFrameChange('body')
     vm.resetSceneCamera()
     check(vm.settingsSnapshot.followFrame === '' && vm.scene3dRef.getCameraState().projection === 'perspective', 'Camera reset')
-    vm.onDisplayConfigApply([display])
-    check(panel.getDisplays()[0].config.accumulate, 'Lost display configuration')
+    vm.onDisplayConfigApply([{ ...display, visible: false }, display])
+    check(panel.getDisplays().length === 1 && panel.getDisplays()[0].config.accumulate, 'Duplicate workspace topics')
     const stream = handlers.get(topic)
     check(stream.options.incremental, 'Missing incremental subscription')
     stream.callback(cloud())
@@ -225,6 +225,34 @@ async function workbench() {
     document.querySelector('.el-dialog__footer .el-button--primary').click()
     await until(() => handlers.get(topic)?.options.incremental, 'Re-adding a hidden display must subscribe')
     check(panel.getDisplays().length === 1, 'Duplicate display after re-adding')
+    const second = '/test/second'
+    store.getTopics = async () => [
+      { name: topic, message_type: display.messageType },
+      { name: second, message_type: display.messageType },
+      { name: '/other/type', message_type: 'nav_msgs/msg/Path' }
+    ]
+    const duplicate = document.querySelectorAll('.display-actions button')[1]
+    duplicate.click()
+    await until(() => document.querySelector('.copy-source'), 'Copy target dialog')
+    check(panel.getDisplays().length === 1 && handlers.has(topic), 'Copy mutated the source before confirmation')
+    document.querySelector('.el-dialog__footer button').click()
+    await nextTick()
+    check(panel.getDisplays().length === 1 && handlers.has(topic), 'Cancelled copy mutated the source')
+    duplicate.click()
+    await until(() => document.querySelector('.copy-source'), 'Reopen copy dialog')
+    document.querySelector('.display-create-dialog .el-select__wrapper').click()
+    await until(() => [...document.querySelectorAll('.el-select-dropdown__item')].some(
+      item => item.textContent.includes(second) && item.getClientRects().length), 'Compatible copy target')
+    const targets = [...document.querySelectorAll('.el-select-dropdown__item')].filter(item => item.getClientRects().length)
+    check(targets.length === 1 && targets[0].textContent.includes(second), 'Copy offered existing or incompatible topic')
+    targets[0].click()
+    await nextTick()
+    document.querySelector('.el-dialog__footer .el-button--primary').click()
+    await until(() => handlers.get(second)?.options.incremental, 'Copy did not keep source display style')
+    check(panel.getDisplays().length === 2 && handlers.has(topic), 'Copy dropped original display')
+    document.querySelectorAll('.visibility-button')[1].click()
+    await nextTick()
+    check(handlers.has(topic) && !handlers.has(second), 'Hiding copied display unsubscribed its source')
     vm.onSettingsUpdate({ type: 'layout', sceneWidth: 64, collapsedPanels: { chart: false } })
     vm.captureSceneState()
     check(vm.sceneWidth === 64 && vm.showChartDock, 'Workspace layout restoration')
@@ -249,5 +277,5 @@ async function workbench() {
 export async function run() {
   await chartLifecycle()
   await workbench()
-  return ['chart subscriptions', 'field discovery', 'camera', 'marker disposal', 'path TF', 'laser scan TF', 'rotated map', 'stale map and subscription callbacks', 'display snapshot', 'point history', 'worker teardown', 'RTSP races']
+  return ['chart subscriptions', 'field discovery', 'camera', 'marker disposal', 'path TF', 'laser scan TF', 'rotated map', 'stale map and subscription callbacks', 'display snapshot', 'independent duplicate', 'point history', 'worker teardown', 'RTSP races']
 }

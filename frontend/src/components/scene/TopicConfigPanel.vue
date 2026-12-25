@@ -511,7 +511,7 @@
           <el-icon><Plus /></el-icon>
           Add
         </el-button>
-        <el-button size="small" :disabled="!selectedDisplay" @click="duplicateSelectedDisplay">
+        <el-button size="small" :disabled="!selectedDisplay" title="复制显示配置到其他同类型话题" @click="createDialog.open(selectedDisplay)">
           <el-icon><CopyDocument /></el-icon>
           Duplicate
         </el-button>
@@ -524,6 +524,7 @@
 
     <DisplayDialog
       ref="createDialog"
+      :used-topics="usedTopicNames"
       :available-topics="availableTopics"
       :is-loading-topics="isLoadingTopics"
       :allow-select-filtering="allowSelectFiltering"
@@ -599,8 +600,10 @@ export default {
     const createDialog = ref(null)
     const editor = useDisplayEditor(props, emit, availableTopics)
     const { displayTopics, selectedDisplayId, applyDisplays, getDisplays, setDisplayStatus } = editor
+    const usedTopicNames = computed(() => new Set(displayTopics.value.map(display => display.name)))
     const topicsForDisplay = display =>
       topicsMatchingMessageType(availableTopics.value, display?.messageType)
+        .filter(topic => topic.name === display.name || !usedTopicNames.value.has(topic.name))
     const availableOdomTopics = computed(() =>
       topicsMatchingMessageType(availableTopics.value, 'nav_msgs/msg/Odometry')
     )
@@ -730,6 +733,7 @@ export default {
       showTrajectory,
       trajectoryLength,
       selectableFrameIds,
+      usedTopicNames,
       topicsForDisplay,
       isLoadingTopics,
       toggleGlobalOptions,

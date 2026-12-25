@@ -6,7 +6,8 @@
     :show-close="false"
     class="display-create-dialog"
   >
-    <el-tabs v-model="createMode" class="create-tabs">
+    <div v-if="copyFrom" class="copy-source">复制 {{ copyFrom.name }} 的显示配置到其他同类型话题</div>
+    <el-tabs v-else v-model="createMode" class="create-tabs">
       <el-tab-pane label="By topic" name="topic">
         <div class="topic-browser">
           <div class="topic-browser-toolbar">
@@ -49,7 +50,7 @@
       </el-tab-pane>
     </el-tabs>
 
-    <div v-if="createMode === 'type'" class="create-form create-form-single">
+    <div v-if="copyFrom || createMode === 'type'" class="create-form create-form-single">
       <label>
         Topic
         <el-select
@@ -57,7 +58,7 @@
           :filterable="allowSelectFiltering"
           allow-create
           default-first-option
-          placeholder="选择或输入话题"
+          :placeholder="copyFrom ? '选择未使用的话题或输入新名称' : '选择或输入话题'"
           size="small"
           @visible-change="visible => visible && refresh()"
           @change="onNewDisplayTopicChange"
@@ -82,9 +83,10 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { systemMessage } from '../../composables/useSystemMessage.js'
-import { topicsMatchingMessageType } from '../../utils/topicCompatibility.js'
+import { messageTypesAreCompatible, topicsMatchingMessageType } from '../../utils/topicCompatibility.js'
 
 const props = defineProps({
+  usedTopics: { type: Set, required: true },
   availableTopics: { type: Array, required: true },
   isLoadingTopics: Boolean,
   allowSelectFiltering: Boolean,
@@ -92,11 +94,14 @@ const props = defineProps({
 })
 const emit = defineEmits(['add'])
 const isCreateOpen = ref(false)
+const copyFrom = ref(null)
 const newDisplayTopic = ref('')
 const newDisplayType = ref('')
 const createMode = ref('topic')
 const topicsForSelectedType = computed(() => {
-  return topicsMatchingMessageType(props.availableTopics, newDisplayType.value)
+  const matches = topicsMatchingMessageType(props.availableTopics, newDisplayType.value)
+  if (!copyFrom.value) return matches
+  return matches.filter(topic => !props.usedTopics.has(topic.name))
 })
 const availableMessageTypes = computed(() => {
   return [...new Set(
@@ -107,13 +112,18 @@ const availableMessageTypes = computed(() => {
 })
 
 watch(availableMessageTypes, types => {
-  if (!types.includes(newDisplayType.value)) {
+  if (!copyFrom.value && !types.includes(newDisplayType.value)) {
     newDisplayType.value = types[0] || ''
     newDisplayTopic.value = ''
   }
 }, { immediate: true })
 
-async function open() {
+async function open(source = null) {
+  copyFrom.value = source
+  if (source) newDisplayType.value = source.messageType
+  else if (!availableMessageTypes.value.includes(newDisplayType.value)) {
+    newDisplayType.value = availableMessageTypes.value[0] || ''
+  }
   isCreateOpen.value = true
   newDisplayTopic.value = ''
   await props.refresh()
@@ -121,6 +131,7 @@ async function open() {
 }
 
 const onNewDisplayTopicChange = (topicName) => {
+  if (copyFrom.value) return
   const found = props.availableTopics.find(topic => topic.name === topicName)
   if (found && found.messageType && found.messageType !== 'unknown') {
     newDisplayType.value = found.messageType
@@ -140,12 +151,24 @@ const selectDisplayType = (type) => {
 }
 
 function addDisplayTopic() {
+  newDisplayTopic.value = newDisplayTopic.value?.trim() || ''
   if (createMode.value === 'topic') onNewDisplayTopicChange(newDisplayTopic.value)
   if (!newDisplayTopic.value || !newDisplayType.value) {
     systemMessage.warning('请选择话题和消息类型')
     return
   }
-  emit('add', newDisplayTopic.value, newDisplayType.value)
+  if (copyFrom.value) {
+    const target = props.availableTopics.find(topic => topic.name === newDisplayTopic.value)
+    if (props.usedTopics.has(newDisplayTopic.value)) {
+      systemMessage.warning('此话题已有显示项，请选择其他话题')
+      return
+    }
+    if (target && !messageTypesAreCompatible(target.messageType, newDisplayType.value)) {
+      systemMessage.warning('目标话题与原显示项的消息类型不一致')
+      return
+    }
+  }
+  emit('add', newDisplayTopic.value, newDisplayType.value, copyFrom.value)
   isCreateOpen.value = false
 }
 
@@ -153,6 +176,11 @@ defineExpose({ open })
 </script>
 
 <style scoped>
+.copy-source {
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+
 :global(.display-create-dialog) {
   --el-dialog-bg-color: var(--bg-panel);
   --el-dialog-title-font-size: 14px;

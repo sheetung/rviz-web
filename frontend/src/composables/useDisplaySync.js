@@ -143,14 +143,18 @@ export function useDisplaySync(settingsSnapshot, scene3dRef) {
   }
 
   const onDisplayConfigApply = (displays) => {
-    displaySnapshot.value = Array.isArray(displays)
-      ? displays.map(display => ({
-          name: display.name,
-          messageType: display.messageType,
-          visible: display.visible !== false,
-          config: display.config || {}
-        })).filter(display => display.name && display.messageType)
-      : []
+    // Match the renderer and ROS registry: a topic has exactly one display.
+    const byTopic = new Map()
+    for (const display of Array.isArray(displays) ? displays : []) {
+      if (!display?.name || !display.messageType) continue
+      byTopic.set(display.name, {
+        name: display.name,
+        messageType: display.messageType,
+        visible: display.visible !== false,
+        config: display.config || {}
+      })
+    }
+    displaySnapshot.value = [...byTopic.values()]
     topicConfigRef.value?.applyDisplays?.(displaySnapshot.value)
     ensurePositionOdomSubscription()
   }

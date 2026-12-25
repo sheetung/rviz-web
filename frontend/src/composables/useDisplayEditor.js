@@ -73,7 +73,7 @@ export function useDisplayEditor(props, emit, availableTopics) {
     })
   }
 
-  const addDisplayTopic = (name, messageType) => {
+  const addDisplayTopic = (name, messageType, source = null) => {
     const existing = displayTopics.value.find(display => display.name === name)
     if (existing) {
       const changedType = messageType !== existing.messageType
@@ -87,10 +87,10 @@ export function useDisplayEditor(props, emit, availableTopics) {
       selectedDisplayId.value = existing.id
       return
     }
-    const display = createDisplayTopic(name, messageType)
+    const display = createDisplayTopic(name, messageType, source?.visible ?? true, source?.config)
     display.expanded = true
     displayTopics.value.push(display)
-    emitDisplayTopicChange('add', display)
+    emitDisplayTopicChange(display.visible ? 'add' : 'hide', display)
     selectedDisplayId.value = display.id
   }
 
@@ -139,16 +139,6 @@ export function useDisplayEditor(props, emit, availableTopics) {
     if (selectedDisplay.value) {
       removeDisplayTopic(selectedDisplay.value)
     }
-  }
-
-  const duplicateSelectedDisplay = () => {
-    if (!selectedDisplay.value) return
-    const source = selectedDisplay.value
-    const copy = createDisplayTopic(source.name, source.messageType, source.visible, source.config)
-    copy.expanded = true
-    displayTopics.value.push(copy)
-    emitDisplayTopicChange(copy.visible ? 'add' : 'hide', copy)
-    selectedDisplayId.value = copy.id
   }
 
   const toggleDisplayExpanded = (display) => {
@@ -213,7 +203,7 @@ export function useDisplayEditor(props, emit, availableTopics) {
     displayTopics, selectedDisplay, selectedDisplayId, addDisplayTopic, toggleDisplayExpanded,
     displayTypeLabel, displayLabel, isPointCloudDisplay, isPathDisplay, isMarkerArrayDisplay,
     rememberDisplayName, emitDisplayTopicChange, updateDisplayTopic, toggleDisplayTopic,
-    toggleDisplayVisible, removeSelectedDisplay, removeDisplayTopic, duplicateSelectedDisplay,
+    toggleDisplayVisible, removeSelectedDisplay, removeDisplayTopic,
     applyDisplays, getDisplays, setDisplayStatus
   }
 }
