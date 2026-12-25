@@ -85,7 +85,7 @@ const cloud = () => ({
   data: new Uint8Array(new Float32Array([1, 2, 3, 4, 5, 6]).buffer)
 })
 
-function layerLifecycle(scene, status) {
+async function layerLifecycle(scene, status) {
   const camera = scene.getCameraState()
   scene.setViewPreset('top')
   check(scene.getCameraState().projection === 'orthographic', 'Top camera')
@@ -122,6 +122,30 @@ function layerLifecycle(scene, status) {
     })
     const rays = objects.get('/scan').getObjectByProperty('isPoints', true).geometry.attributes.position
     check(rays.count === 2 && Math.abs(rays.getX(1) + 2) < 0.001, 'Invalid scan ray changed angle')
+    scene.updateVisualization('/scan', 'sensor_msgs/LaserScan', {
+      header: { frame_id: 'scanner' }, angle_min: 0, angle_increment: 1, ranges: [1]
+    })
+    const scan = objects.get('/scan')
+    const lines = scan.getObjectByProperty('isLineSegments', true)
+    check(!scan.visible && lines?.parent === scan && status.get('/scan').error.includes('scanner'), 'Orphan scan rays')
+    let released = false
+    lines.geometry.addEventListener('dispose', () => { released = true })
+    scene.removeVisualization('/scan')
+    check(released, 'Scan ray geometry was not released')
+
+    const yaml = new File(['origin: [1, 2, ' + Math.PI / 2 + ']\nresolution: 1'], 'test.yaml')
+    const pgm = new File(['P5\n2 1\n255\n', new Uint8Array([0, 255])], 'test.pgm')
+    let finish
+    const delayed = scene.loadMapFile({ name: 'old.pgm', arrayBuffer: () => new Promise(resolve => { finish = resolve }) })
+    await scene.loadMapFiles(yaml, pgm)
+    const map = objects.get('loaded_map')
+    check(Math.abs(map.position.x - 0.5) < 1e-6 && map.position.y === 3 && map.position.z === 0, 'Wrong map origin/yaw')
+    const pixels = map.material.map.image.getContext('2d').getImageData(0, 0, 2, 1).data
+    check(pixels[0] === 0 && pixels[3] === 255 && pixels[4] === 255 && pixels[7] === 50, 'Wrong occupancy')
+    finish(await pgm.arrayBuffer())
+    await delayed
+    check(map.parent && objects.get('loaded_map') === map, 'A stale read replaced the latest map')
+    scene.applyCameraState(camera)
     scene.updateVisualization('/path', 'nav_msgs/msg/Path', { header: { frame_id: 'unknown' }, poses: [] })
     check(!objects.get('/path').visible && status.get('/path').error.includes('unknown'), 'Missing TF must hide path')
     for (const [name, object] of objects) {
@@ -158,7 +182,7 @@ async function workbench() {
       status.set(name, { error, count })
       original(name, error, notice, count, colors)
     }
-    layerLifecycle(vm.scene3dRef, status)
+    await layerLifecycle(vm.scene3dRef, status)
     vm.onFollowFrameChange('body')
     vm.resetSceneCamera()
     check(vm.settingsSnapshot.followFrame === '' && vm.scene3dRef.getCameraState().projection === 'perspective', 'Camera reset')
@@ -174,6 +198,16 @@ async function workbench() {
     vm.onFixedFrameChange('map')
     vm.onDisplayTopicChange({ action: 'update', display: { ...display, config: { accumulate: false } } })
     check(!handlers.get(topic).options.incremental, 'Snapshot mode needs a new reader')
+    const stale = cloud()
+    stream.callback(stale)
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    check(stale.data.byteLength && !workers.size && status.get(topic)?.count === 0, 'Stale callback reached a new subscription')
+    // Clear before the scheduled decoder starts, including an as yet undrawn topic.
+    const queued = cloud()
+    handlers.get(topic).callback(queued)
+    vm.scene3dRef.clearAllVisualizations()
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    check(queued.data.byteLength && !workers.size, 'Cleared cloud still started a worker')
     handlers.get(topic).callback(cloud())
     await until(() => status.get(topic)?.count === 2, 'Worker snapshot')
     check(workers.size === 1, 'Expected one cloud worker')
@@ -215,5 +249,5 @@ async function workbench() {
 export async function run() {
   await chartLifecycle()
   await workbench()
-  return ['chart subscriptions', 'field discovery', 'camera', 'marker disposal', 'path TF', 'laser scan', 'display snapshot', 'point history', 'worker teardown', 'RTSP races']
+  return ['chart subscriptions', 'field discovery', 'camera', 'marker disposal', 'path TF', 'laser scan TF', 'rotated map', 'stale map and subscription callbacks', 'display snapshot', 'point history', 'worker teardown', 'RTSP races']
 }

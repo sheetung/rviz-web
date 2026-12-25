@@ -24,7 +24,3 @@ export const getDefaultVisualizationTopics = () => [
   { topic: ROS_TOPICS.backupTraj, type: 'visualization_msgs/msg/MarkerArray' },
   { topic: ROS_TOPICS.inflatedMap, type: 'sensor_msgs/msg/PointCloud2' }
 ].filter(item => item.topic)
-
-export const getPositionTopics = () => [
-  { topic: ROS_TOPICS.odom, type: 'nav_msgs/msg/Odometry' }
-].filter(item => item.topic)
