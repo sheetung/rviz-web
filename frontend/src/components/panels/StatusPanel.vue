@@ -1,53 +1,67 @@
 <template>
   <div class="status-panel" :class="{ 'status-panel--wide': wide }">
-    <div class="status-grid">
-      <!-- 连接状态 -->
-      <div class="status-item connection" :class="connectionStatusClass">
-        <div class="status-icon">
-          <el-icon size="20" :color="connectionColor">
-            <Link />
-          </el-icon>
+    <div class="diag-list">
+      <div class="diag-row">
+        <div class="diag-label">
+          <el-icon :size="14" :color="connectionColor"><Link /></el-icon>
+          <span>连接通道</span>
         </div>
-        <div class="status-content">
-          <div class="status-label">连接</div>
-          <div class="status-value">{{ connectionData.status }}</div>
-          <div class="status-extra">延迟 {{ formatLatency(connectionStore.connectionLatency) }}</div>
+        <div class="diag-value-group">
+          <span class="diag-pill" :class="connectionStatusClass">{{ connectionData.status }}</span>
+          <span class="diag-sub">{{ formatLatency(connectionStore.connectionLatency) }}</span>
         </div>
       </div>
-      
-      <!-- 运行状态 -->
-      <div class="status-item system" :class="systemStatusClass">
-        <div class="status-icon">
-          <el-icon size="20" :color="systemColor">
-            <Setting />
-          </el-icon>
+
+      <div class="diag-row diag-row--bars">
+        <div class="diag-label">
+          <el-icon :size="14" :color="systemColor"><Setting /></el-icon>
+          <span>主机负载</span>
         </div>
-        <div class="status-content">
-          <div class="status-label">系统</div>
-          <div class="status-value">CPU {{ formatPercent(systemData.cpuUsage) }}</div>
-          <div class="status-extra">
-            内存 {{ formatPercent(systemData.memUsage) }} · 温度 {{ formatTemperature(systemData.temperature) }}
+        <div class="diag-bars">
+          <div class="mini-meter">
+            <span class="meter-key">CPU</span>
+            <div class="meter-track">
+              <div
+                class="meter-fill"
+                :class="meterTone(systemData.cpuUsage)"
+                :style="{ width: `${clampPercent(systemData.cpuUsage)}%` }"
+              ></div>
+            </div>
+            <span class="meter-val">{{ formatPercent(systemData.cpuUsage) }}</span>
+          </div>
+          <div class="mini-meter">
+            <span class="meter-key">内存</span>
+            <div class="meter-track">
+              <div
+                class="meter-fill"
+                :class="meterTone(systemData.memUsage)"
+                :style="{ width: `${clampPercent(systemData.memUsage)}%` }"
+              ></div>
+            </div>
+            <span class="meter-val">{{ formatPercent(systemData.memUsage) }}</span>
+          </div>
+          <div v-if="systemData.temperature !== null" class="diag-temp">
+            温度 {{ formatTemperature(systemData.temperature) }}
           </div>
         </div>
       </div>
 
-      <!-- 配置状态 -->
-      <div class="status-item config" :class="configStatusClass">
-        <div class="status-icon">
-          <el-icon size="20" :color="configColor">
-            <Document />
-          </el-icon>
+      <div class="diag-row">
+        <div class="diag-label">
+          <el-icon :size="14" :color="configColor"><Document /></el-icon>
+          <span>工作区</span>
         </div>
-        <div class="status-content">
-          <div class="status-label">配置</div>
-          <div class="status-value status-value--ellipsis" :title="configStatusStore.currentConfigName || '未加载配置'">
-            {{ configStatusStore.currentConfigName || '未加载配置' }}
+        <div class="diag-workspace">
+          <div class="diag-ws-top">
+            <span class="diag-ws-name" :title="configStatusStore.currentConfigName || '未加载'">
+              {{ configStatusStore.currentConfigName || '未加载配置' }}
+            </span>
+            <span v-if="configStatusStore.currentConfigName" class="diag-pill" :class="configStatusClass">
+              {{ configStatusStore.isDirty ? '未保存' : '已保存' }}
+            </span>
           </div>
-          <div class="status-extra">
-            <template v-if="configStatusStore.currentConfigName">
-              {{ configStatusStore.isDirty ? '有未保存修改' : '已保存' }} · 最近保存 {{ formatSavedTime(configStatusStore.lastSavedAt) }}
-            </template>
-            <template v-else>等待读取工作区</template>
+          <div class="diag-sub" v-if="configStatusStore.lastSavedAt">
+            最近保存 {{ formatSavedTime(configStatusStore.lastSavedAt) }}
           </div>
         </div>
       </div>
@@ -63,104 +77,51 @@ import { useConnectionStore } from '../../composables/useConnectionStore'
 
 export default {
   name: 'StatusPanel',
-  components: {
-    Document,
-    Setting,
-    Link
-  },
-
+  components: { Document, Setting, Link },
   props: {
-
-    compact: {
-
-      type: Boolean,
-
-      default: false
-
-    },
-
-    wide: {
-
-      type: Boolean,
-
-      default: false
-
-    }
-
+    compact: { type: Boolean, default: false },
+    wide: { type: Boolean, default: false }
   },
-
   setup() {
     const configStatusStore = useConfigStatusStore()
     const connectionStore = useConnectionStore()
-    
-    // 状态数据
+
     const connectionData = computed(() => ({
       status: connectionStore.isConnected ? '已连接' : '未连接',
       quality: connectionStore.isConnected ? 'GOOD' : 'DISCONNECTED'
     }))
-    
+
     const systemData = ref({
       cpuUsage: null,
       memUsage: null,
       temperature: null
     })
-    
-    // 连接相关计算属性
-    const connectionStatusClass = computed(() => {
-      switch (connectionData.value.quality) {
-        case 'GOOD': return 'status-good'
-        case 'POOR': return 'status-warning'
-        case 'DISCONNECTED': return 'status-critical'
-        default: return 'status-inactive'
-      }
-    })
-    
-    const connectionColor = computed(() => {
-      switch (connectionData.value.quality) {
-        case 'GOOD': return 'var(--success)'
-        case 'POOR': return 'var(--warning)'
-        case 'DISCONNECTED': return 'var(--danger)'
-        default: return 'var(--text-muted)'
-      }
-    })
-    
-    // 系统相关计算属性
-    const systemStatusClass = computed(() => {
-      const cpu = systemData.value.cpuUsage
-      const mem = systemData.value.memUsage
-      const temp = systemData.value.temperature
 
-      if (cpu === null && mem === null && temp === null) return 'status-inactive'
-      
-      if (cpu > 80 || mem > 80 || temp > 60) return 'status-critical'
-      if (cpu > 60 || mem > 60 || temp > 50) return 'status-warning'
-      return 'status-good'
-    })
-    
+    const connectionStatusClass = computed(() =>
+      connectionData.value.quality === 'GOOD' ? 'tone-good' : 'tone-critical'
+    )
+    const connectionColor = computed(() =>
+      connectionData.value.quality === 'GOOD' ? 'var(--success)' : 'var(--danger)'
+    )
+
     const systemColor = computed(() => {
-      const cpu = systemData.value.cpuUsage
-      const mem = systemData.value.memUsage
-      const temp = systemData.value.temperature
-
+      const { cpuUsage: cpu, memUsage: mem, temperature: temp } = systemData.value
       if (cpu === null && mem === null && temp === null) return 'var(--text-muted)'
-      
-      if (cpu > 80 || mem > 80 || temp > 60) return 'var(--danger)'
-      if (cpu > 60 || mem > 60 || temp > 50) return 'var(--warning)'
-      return 'var(--success)'
+      if (cpu > 80 || mem > 80 || temp > 65) return 'var(--danger)'
+      if (cpu > 60 || mem > 60 || temp > 55) return 'var(--warning)'
+      return 'var(--info)'
     })
 
     const configStatusClass = computed(() => {
-      if (!configStatusStore.currentConfigName) return 'status-inactive'
-      return configStatusStore.isDirty ? 'status-warning' : 'status-good'
+      if (!configStatusStore.currentConfigName) return 'tone-muted'
+      return configStatusStore.isDirty ? 'tone-warning' : 'tone-good'
     })
-
     const configColor = computed(() => {
       if (!configStatusStore.currentConfigName) return 'var(--text-muted)'
-      return configStatusStore.isDirty ? 'var(--warning)' : 'var(--success)'
+      return configStatusStore.isDirty ? 'var(--warning)' : 'var(--text-secondary)'
     })
-    
-    let systemStatusTimer = null
 
+    let systemStatusTimer = null
     const toNumber = (value, fallback = 0) => {
       const number = Number(value)
       return Number.isFinite(number) ? number : fallback
@@ -177,27 +138,18 @@ export default {
         systemData.value.memUsage = toNumber(statusData.mem_usage)
       }
       if (statusData.cpu_temperature !== undefined) {
-        systemData.value.temperature = statusData.cpu_temperature === null
-          ? null
-          : toNumber(statusData.cpu_temperature, null)
+        systemData.value.temperature = statusData.cpu_temperature === null ? null : toNumber(statusData.cpu_temperature, null)
       }
       if (statusData.temperature !== undefined) {
-        systemData.value.temperature = statusData.temperature === null
-          ? null
-          : toNumber(statusData.temperature, null)
+        systemData.value.temperature = statusData.temperature === null ? null : toNumber(statusData.temperature, null)
       }
     }
 
     const fetchSystemStatus = async () => {
       if (!connectionStore.isConnected) {
-        systemData.value = {
-          cpuUsage: null,
-          memUsage: null,
-          temperature: null
-        }
+        systemData.value = { cpuUsage: null, memUsage: null, temperature: null }
         return
       }
-
       try {
         const statusData = await connectionStore.getSystemStatus()
         if (statusData) updateSystemMetrics(statusData)
@@ -205,45 +157,42 @@ export default {
         console.warn('Failed to fetch system status:', error)
       }
     }
-    
+
+    const clampPercent = (val) => {
+      if (val === null || val === undefined || Number.isNaN(Number(val))) return 0
+      return Math.max(0, Math.min(100, Math.round(toNumber(val))))
+    }
+    const meterTone = (val) => {
+      const n = clampPercent(val)
+      if (n >= 85) return 'is-danger'
+      if (n >= 65) return 'is-warning'
+      return 'is-normal'
+    }
     const formatPercent = (value) => {
-      if (value === null || value === undefined || Number.isNaN(Number(value))) {
-        return '--'
-      }
+      if (value === null || value === undefined || Number.isNaN(Number(value))) return '--'
       return `${Math.round(toNumber(value))}%`
     }
-
-    const formatLatency = (value) => {
-      return value === null || value === undefined ? '--' : `${value}ms`
-    }
-
+    const formatLatency = (value) => (value === null || value === undefined ? '--' : `延迟 ${value}ms`)
     const formatTemperature = (value) => {
-      if (value === null || value === undefined || Number.isNaN(Number(value))) {
-        return '--'
-      }
+      if (value === null || value === undefined || Number.isNaN(Number(value))) return '--'
       return `${Number(value).toFixed(1)}°C`
     }
-
     const formatSavedTime = (value) => {
       if (!value) return '--'
       const date = new Date(value)
       if (Number.isNaN(date.getTime())) return '--'
-
-      const pad = (number) => String(number).padStart(2, '0')
+      const pad = (n) => String(n).padStart(2, '0')
       return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
     }
-    
+
     onMounted(() => {
       fetchSystemStatus()
       systemStatusTimer = setInterval(fetchSystemStatus, 3000)
     })
-    
     onUnmounted(() => {
-      if (systemStatusTimer) {
-        clearInterval(systemStatusTimer)
-      }
+      if (systemStatusTimer) clearInterval(systemStatusTimer)
     })
-    
+
     return {
       connectionData,
       configStatusStore,
@@ -251,10 +200,11 @@ export default {
       systemData,
       connectionStatusClass,
       connectionColor,
-      systemStatusClass,
       systemColor,
       configStatusClass,
       configColor,
+      clampPercent,
+      meterTone,
       formatPercent,
       formatLatency,
       formatTemperature,
@@ -266,136 +216,160 @@ export default {
 
 <style scoped>
 .status-panel {
-  padding: 8px;
   font-size: 12px;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
 }
 
-.status-grid {
+.diag-list {
   display: grid;
-  grid-template-columns: 1fr 1fr;
   gap: 8px;
-  flex: 1;
 }
 
-.status-item {
-  display: flex;
+.diag-row {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr);
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 9px 11px;
   border-radius: 10px;
-  border: 1px solid var(--border);
   background: var(--bg-elevated);
-  transition: border-color 0.2s ease, background-color 0.2s ease;
+  border: 1px solid var(--border-muted);
 }
 
-.status-item.status-good {
-  border-color: color-mix(in srgb, var(--success) 40%, transparent);
-  background: var(--success-soft);
+.diag-row--bars {
+  align-items: start;
 }
 
-.status-item.status-warning {
-  border-color: color-mix(in srgb, var(--warning) 40%, transparent);
-  background: var(--warning-soft);
-}
-
-.status-item.status-critical {
-  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
-  background: var(--danger-surface);
-}
-
-.status-item.status-inactive {
-  border-color: var(--border-muted);
-  background: var(--muted-surface);
-  opacity: 0.78;
-}
-
-.status-icon {
-  flex-shrink: 0;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: var(--neutral-05);
-  display: grid;
-  place-items: center;
-}
-
-.status-content {
-  flex: 1;
-  min-width: 0;
-}
-
-.status-label {
-  font-size: 11px;
+.diag-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 11.5px;
   font-weight: 500;
-  color: var(--text-muted);
-  margin-bottom: 2px;
-}
-
-.status-value {
-  font-weight: 650;
-  color: var(--text-primary);
-  font-size: 13px;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
-.status-value--ellipsis {
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.status-extra {
-  color: var(--text-secondary);
+.diag-value-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.diag-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.diag-pill.tone-good {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.diag-pill.tone-warning {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.diag-pill.tone-critical {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.diag-pill.tone-muted {
+  background: var(--neutral-10);
+  color: var(--text-muted);
+}
+
+.diag-sub {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
   font-size: 10.5px;
-  margin-top: 2px;
   font-variant-numeric: tabular-nums;
 }
 
-.status-panel--wide {
-  padding: 0;
-  height: auto;
-  display: block;
+.diag-bars {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+}
+
+.mini-meter {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 34px;
   align-items: center;
+  gap: 8px;
 }
 
-.status-panel--wide .status-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  flex: none;
+.meter-key {
+  color: var(--text-muted);
+  font-size: 10.5px;
+}
+
+.meter-track {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--neutral-15);
+  overflow: hidden;
+}
+
+.meter-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.3s ease;
+}
+
+.meter-fill.is-warning {
+  background: var(--warning);
+}
+
+.meter-fill.is-danger {
+  background: var(--danger);
+}
+
+.meter-val {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.diag-temp {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.diag-workspace {
+  display: grid;
+  gap: 3px;
   min-width: 0;
 }
 
-.status-panel--wide .status-item {
-  min-width: 0;
-  padding: 7px 10px;
-}
-
-.status-panel--wide .status-icon {
+.diag-ws-top {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
 }
 
-.status-panel--wide .status-label {
-  color: var(--text-secondary);
-}
-
-.status-panel--wide .status-value {
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-@media (max-width: 1100px) {
-  .status-panel--wide .status-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 640px) {
-  .status-panel--wide .status-grid {
-    grid-template-columns: 1fr;
-  }
+.diag-ws-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
 }
 </style>

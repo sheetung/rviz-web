@@ -88,6 +88,7 @@ export function useDisplayEditor(props, emit, availableTopics) {
       return
     }
     const display = createDisplayTopic(name, messageType, source?.visible ?? true, source?.config)
+    displayTopics.value.forEach(item => { item.expanded = false })
     display.expanded = true
     displayTopics.value.push(display)
     emitDisplayTopicChange(display.visible ? 'add' : 'hide', display)
@@ -143,7 +144,10 @@ export function useDisplayEditor(props, emit, availableTopics) {
 
   const toggleDisplayExpanded = (display) => {
     selectedDisplayId.value = display.id
-    display.expanded = !display.expanded
+    const next = !display.expanded
+    displayTopics.value.forEach(item => {
+      item.expanded = item.id === display.id ? next : false
+    })
   }
 
   const displayTypeLabel = (messageType) => {

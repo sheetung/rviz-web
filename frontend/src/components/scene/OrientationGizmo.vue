@@ -1,6 +1,7 @@
 <template>
   <div class="orientation-gizmo" role="group" aria-label="3D 视角罗盘">
     <svg viewBox="-46 -46 92 92" class="gizmo-svg" @click="onBgClick">
+      <title>点击空白处回到等距视角</title>
       <circle cx="0" cy="0" r="41" class="gizmo-ring" />
       <g v-for="item in projected" :key="item.id">
         <line
@@ -16,12 +17,17 @@
         />
         <g
           class="gizmo-node"
+          role="button"
+          tabindex="0"
+          :aria-label="`切换到 ${item.id.toUpperCase()} 视角`"
           :transform="`translate(${item.x.toFixed(1)}, ${item.y.toFixed(1)})`"
-          :style="{ opacity: item.positive ? 0.5 + 0.5 * item.depth : 0.28 + 0.42 * item.depth }"
+          :style="{ opacity: item.positive ? 0.56 + 0.44 * item.depth : 0.4 + 0.42 * item.depth }"
           @click.stop="emit('select-axis', item.id)"
+          @keydown.enter.prevent.stop="emit('select-axis', item.id)"
         >
+          <title>切换到 {{ item.id.toUpperCase() }} 视角</title>
           <circle
-            :r="item.positive ? 9 : 4.5"
+            :r="item.positive ? 9.5 : 5"
             :fill="item.color"
             class="gizmo-orb"
           />
@@ -34,6 +40,13 @@
         </g>
       </g>
     </svg>
+    <button
+      type="button"
+      class="gizmo-iso-btn"
+      title="回到等距视角"
+      aria-label="回到等距视角"
+      @click="onBgClick"
+    >ISO</button>
   </div>
 </template>
 
@@ -114,7 +127,11 @@ onUnmounted(() => {
   top: 64px;
   right: var(--hud-right, 376px);
   width: 86px;
-  height: 86px;
+  height: 106px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
   z-index: 38;
   pointer-events: auto;
   user-select: none;
@@ -122,10 +139,31 @@ onUnmounted(() => {
 }
 
 .gizmo-svg {
-  width: 100%;
-  height: 100%;
+  width: 86px;
+  height: 86px;
   cursor: pointer;
   filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.28));
+}
+
+.gizmo-iso-btn {
+  height: 18px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-glass);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: color 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.gizmo-iso-btn:hover {
+  color: var(--accent);
+  border-color: var(--accent-strong-30);
+  background: var(--accent-soft);
 }
 
 .gizmo-ring {

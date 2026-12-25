@@ -6,16 +6,18 @@
           <img class="logo-icon" src="/cloudtrace.svg" width="26" height="26" alt="" />
           <h1 class="app-title">{{ productName }}</h1>
         </div>
-        <div
+        <button
           v-if="configStatusStore.currentConfigName"
+          type="button"
           class="workspace-pill"
           :class="{ 'is-dirty': configStatusStore.isDirty }"
-          :title="`${configStatusStore.currentConfigName}${configStatusStore.isDirty ? ' · 有未保存修改' : ' · 已保存'}`"
+          :title="`${configStatusStore.currentConfigName}${configStatusStore.isDirty ? ' · 有未保存修改（点击打开工作区设置）' : ' · 已保存（点击打开工作区设置）'}`"
+          @click="openWorkspaceSettings"
         >
           <span class="workspace-sep" aria-hidden="true">/</span>
           <span class="workspace-name">{{ configStatusStore.currentConfigName }}</span>
           <span v-if="configStatusStore.isDirty" class="workspace-dirty-dot" aria-label="有未保存修改"></span>
-        </div>
+        </button>
       </div>
       <div class="header-right">
         <FlightTelemetry />
@@ -51,6 +53,10 @@ export default {
     const connectionStore = useConnectionStore()
     const configStatusStore = useConfigStatusStore()
 
+    const openWorkspaceSettings = () => {
+      window.dispatchEvent(new CustomEvent('cloudtrace:open-panel', { detail: 'settings' }))
+    }
+
     onMounted(() => {
       connectionStore.initializeConnection()
     })
@@ -59,7 +65,7 @@ export default {
       connectionStore.disconnect()
     })
 
-    return { productName, configStatusStore }
+    return { productName, configStatusStore, openWorkspaceSettings }
   }
 }
 </script>
@@ -293,7 +299,7 @@ export default {
   --danger-soft: rgba(220, 38, 38, 0.1);
   --danger-surface: rgba(220, 38, 38, 0.08);
   --muted-surface: rgba(100, 116, 139, 0.1);
-  --scene-background: #edf2f7;
+  --scene-background: #dfe6ef;
 }
 
 :root:not([data-theme]),
@@ -395,9 +401,22 @@ html.zen-mode .app-header {
   gap: 6px;
   min-width: 0;
   max-width: 220px;
-  padding: 0 2px;
+  height: 26px;
+  padding: 0 7px;
+  margin-left: 2px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
   color: var(--text-secondary);
   font-size: 12px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.workspace-pill:hover {
+  background: var(--bg-hover);
+  border-color: var(--border);
+  color: var(--text-primary);
 }
 
 .workspace-sep {
@@ -530,6 +549,49 @@ html.zen-mode .app-header {
   --el-button-disabled-bg-color: var(--neutral-05);
   --el-button-disabled-border-color: var(--border-muted);
   --el-button-disabled-text-color: var(--text-muted);
+  color: var(--text-muted) !important;
+  opacity: 0.55;
+}
+
+.el-button--danger.is-text.is-disabled,
+.el-button--danger.is-text.is-disabled:hover {
+  color: var(--text-muted) !important;
+  background: transparent !important;
+  border-color: transparent !important;
+}
+
+/* Dark/Light adaptive tags — eliminates stark white Element Plus chips */
+.el-tag {
+  --el-tag-bg-color: var(--neutral-10) !important;
+  --el-tag-border-color: var(--border) !important;
+  --el-tag-text-color: var(--text-secondary) !important;
+  background-color: var(--el-tag-bg-color) !important;
+  border-color: var(--el-tag-border-color) !important;
+  color: var(--el-tag-text-color) !important;
+}
+
+.el-tag.el-tag--success {
+  --el-tag-bg-color: var(--success-soft) !important;
+  --el-tag-border-color: color-mix(in srgb, var(--success) 32%, transparent) !important;
+  --el-tag-text-color: var(--success) !important;
+}
+
+.el-tag.el-tag--warning {
+  --el-tag-bg-color: var(--warning-soft) !important;
+  --el-tag-border-color: color-mix(in srgb, var(--warning) 32%, transparent) !important;
+  --el-tag-text-color: var(--warning) !important;
+}
+
+.el-tag.el-tag--danger {
+  --el-tag-bg-color: var(--danger-soft) !important;
+  --el-tag-border-color: color-mix(in srgb, var(--danger) 32%, transparent) !important;
+  --el-tag-text-color: var(--danger) !important;
+}
+
+.el-tag.el-tag--info {
+  --el-tag-bg-color: var(--neutral-10) !important;
+  --el-tag-border-color: var(--border) !important;
+  --el-tag-text-color: var(--text-secondary) !important;
 }
 
 .el-button--success {
@@ -654,14 +716,16 @@ button,
 .app-shell .el-input-number__decrease {
   width: 26px;
   background: var(--bg-elevated);
-  color: var(--text-secondary);
+  color: var(--text-primary);
   border-color: var(--border);
+  opacity: 0.85;
 }
 
 .app-shell .el-input-number__increase:hover,
 .app-shell .el-input-number__decrease:hover {
   background: var(--bg-hover);
   color: var(--accent);
+  opacity: 1;
 }
 
 .el-checkbox {
@@ -689,9 +753,50 @@ button,
 
 .el-message {
   top: 62px !important;
+  background: var(--surface-glass-solid) !important;
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  border: 1px solid var(--border-strong) !important;
   border-radius: 10px !important;
-  backdrop-filter: blur(16px);
-  box-shadow: var(--shadow-md) !important;
+  box-shadow: var(--shadow-lg) !important;
+  padding: 9px 14px !important;
+  --el-message-text-color: var(--text-primary);
+  --el-message-bg-color: var(--surface-glass-solid);
+  --el-message-border-color: var(--border-strong);
+}
+
+.el-message .el-message__content {
+  color: var(--text-primary) !important;
+  font-size: 12.5px !important;
+  font-weight: 500;
+}
+
+.el-message--success {
+  border-left: 3px solid var(--success) !important;
+}
+.el-message--success .el-message__icon {
+  color: var(--success) !important;
+}
+
+.el-message--warning {
+  border-left: 3px solid var(--warning) !important;
+}
+.el-message--warning .el-message__icon {
+  color: var(--warning) !important;
+}
+
+.el-message--error {
+  border-left: 3px solid var(--danger) !important;
+}
+.el-message--error .el-message__icon {
+  color: var(--danger) !important;
+}
+
+.el-message--info {
+  border-left: 3px solid var(--accent) !important;
+}
+.el-message--info .el-message__icon {
+  color: var(--accent) !important;
 }
 
 @media (max-width: 1180px) {

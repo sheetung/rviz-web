@@ -65,7 +65,7 @@ export function createViewport(scene, containerRef, emit) {
         uRingColor: { value: new THREE.Color(isLight ? 0x4f46e5 : 0x6366f1) },
         uAxisXColor: { value: new THREE.Color(isLight ? 0xdc2626 : 0xf87171) },
         uAxisYColor: { value: new THREE.Color(isLight ? 0x059669 : 0x34d399) },
-        uOpacityScale: { value: isLight ? 0.55 : 0.72 }
+        uOpacityScale: { value: isLight ? 0.34 : 0.72 }
       },
       vertexShader: `
         varying vec2 vWorldXY;
@@ -388,7 +388,7 @@ export function createViewport(scene, containerRef, emit) {
     u.uRingColor.value.setHex(isLight ? 0x4f46e5 : 0x6366f1)
     u.uAxisXColor.value.setHex(isLight ? 0xdc2626 : 0xf87171)
     u.uAxisYColor.value.setHex(isLight ? 0x059669 : 0x34d399)
-    u.uOpacityScale.value = isLight ? 0.55 : 0.72
+    u.uOpacityScale.value = isLight ? 0.34 : 0.72
   }
 
   const getCameraQuaternion = () => (

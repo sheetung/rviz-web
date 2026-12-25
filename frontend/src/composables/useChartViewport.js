@@ -1,9 +1,22 @@
 import { ref, computed, watch } from 'vue'
 
+// Compute a clean human-readable step size (1, 2, 2.5, 5 * 10^n)
+function niceStep(rawStep) {
+  if (!Number.isFinite(rawStep) || rawStep <= 0) return 1
+  const exp = Math.floor(Math.log10(rawStep))
+  const frac = rawStep / (10 ** exp)
+  let nice = 10
+  if (frac <= 1) nice = 1
+  else if (frac <= 2) nice = 2
+  else if (frac <= 2.5) nice = 2.5
+  else if (frac <= 5) nice = 5
+  return nice * (10 ** exp)
+}
+
 export function useChartViewport(props, visibleDataSeries, timeWindow, isPaused, renderNow) {
   const chartContainer = ref(null)
   const chartReady = ref(false)
-  const currentMargin = { top: 18, right: 62, bottom: 26, left: 52 }
+  const currentMargin = { top: 18, right: 76, bottom: 26, left: 56 }
   const hoverX = ref(null)
   const chartSize = ref({ width: 300, height: 200 })
   const pausedAt = ref(null)
@@ -12,16 +25,13 @@ export function useChartViewport(props, visibleDataSeries, timeWindow, isPaused,
   const isPanning = ref(false)
   const panStart = ref({ x: 0, y: 0 })
 
-  // 计算栅格间距，使其与坐标轴刻度匹配
   const gridSpacing = computed(() => {
-    const currentMargins = currentMargin
-    const chartWidth = chartSize.value.width - currentMargins.left - currentMargins.right
-    const chartHeight = chartSize.value.height - currentMargins.top - currentMargins.bottom
-
-    // 使用适中的栅格密度
-    const xSpacing = Math.max(20, Math.floor(chartWidth / 20)) // 至少20px间距，最多20个格子
-    const ySpacing = Math.max(20, Math.floor(chartHeight / 15)) // 至少20px间距，最多15个格子
-    return { x: xSpacing, y: ySpacing }
+    const chartWidth = chartSize.value.width - currentMargin.left - currentMargin.right
+    const chartHeight = chartSize.value.height - currentMargin.top - currentMargin.bottom
+    return {
+      x: Math.max(20, Math.floor(chartWidth / 20)),
+      y: Math.max(20, Math.floor(chartHeight / 15))
+    }
   })
 
   const view = computed(() => {
@@ -32,23 +42,19 @@ export function useChartViewport(props, visibleDataSeries, timeWindow, isPaused,
   })
 
   const formatRelativeTime = (milliseconds, viewDuration) => {
-    if (Math.abs(milliseconds) < 50) {
-      return viewDuration >= 60000 ? '0min' : '0s'
-    }
-
+    if (Math.abs(milliseconds) < 50) return viewDuration >= 60000 ? '0m' : '0s'
     if (viewDuration >= 60000) {
       const minutes = milliseconds / 60000
-      return `${minutes.toFixed(Math.abs(minutes) < 10 ? 1 : 0)}min`
+      return `${Number(minutes.toFixed(1))}m`
     }
-
     const seconds = milliseconds / 1000
-    return `${seconds.toFixed(Math.abs(seconds) < 10 ? 1 : 0)}s`
+    if (viewDuration <= 15000) return `${Number(seconds.toFixed(1))}s`
+    return `${Math.round(seconds)}s`
   }
 
-  // 计算Y轴刻度
+  // Nice, non-repeating Y-axis ticks (handles flat/constant/zero signals cleanly)
   const yTicks = computed(() => {
     if (visibleDataSeries.value.length === 0) return []
-
     const viewRange = view.value
     let minVal = Infinity
     let maxVal = -Infinity
@@ -60,69 +66,64 @@ export function useChartViewport(props, visibleDataSeries, timeWindow, isPaused,
       }
     }
     if (minVal === Infinity) return []
-    const range = maxVal - minVal || 1
-    const padding = range * 0.1
 
-    const yMin = minVal - padding
-    const yMax = maxVal + padding
+    const chartHeight = Math.max(60, chartSize.value.height - currentMargin.top - currentMargin.bottom)
+    const desiredTicks = Math.max(3, Math.min(6, Math.floor(chartHeight / 34)))
 
-    const currentMargins = currentMargin
-    const chartHeight = chartSize.value.height - currentMargins.top - currentMargins.bottom
-
-    // 根据栅格间距计算合适的刻度数量
-    const gridY = gridSpacing.value.y
-    const tickCount = Math.max(5, Math.floor(chartHeight / gridY))
-    const ticks = []
-
-    for (let i = 0; i <= tickCount; i++) {
-      const value = yMin + (yMax - yMin) * (i / tickCount)
-      const y = currentMargins.top + chartHeight * (1 - i / tickCount)
-      ticks.push({ value, y })
+    if (Math.abs(maxVal - minVal) < 1e-6) {
+      const center = Math.abs(minVal) < 1e-9 ? 0 : minVal
+      const span = Math.max(0.5, Math.abs(center) * 0.2 || 1)
+      minVal = center - span
+      maxVal = center + span
+    } else {
+      const pad = (maxVal - minVal) * 0.1
+      minVal -= pad
+      maxVal += pad
     }
 
+    const step = niceStep((maxVal - minVal) / desiredTicks)
+    const yMin = Math.floor(minVal / step) * step
+    const yMax = Math.ceil(maxVal / step) * step
+    const span = Math.max(step, yMax - yMin)
+
+    const ticks = []
+    for (let v = yMin; v <= yMax + step * 1e-6; v += step) {
+      const ratio = (v - yMin) / span
+      const y = currentMargin.top + chartHeight * (1 - ratio)
+      ticks.push({ value: Math.abs(v) < 1e-9 ? 0 : v, y })
+    }
     return ticks
   })
 
-  // 计算X轴刻度
   const xTicks = computed(() => {
     const viewRange = view.value
     const ticks = []
-    const currentMargins = currentMargin
-    const chartWidth = chartSize.value.width - currentMargins.left - currentMargins.right
-
-    // 保证每个时间标签有足够间距，避免宽屏上刻度过密。
-    const tickCount = Math.max(4, Math.min(8, Math.floor(chartWidth / 90)))
-
+    const chartWidth = chartSize.value.width - currentMargin.left - currentMargin.right
+    const tickCount = Math.max(4, Math.min(8, Math.floor(chartWidth / 96)))
     for (let i = 0; i < tickCount; i++) {
       const time = viewRange.start + viewRange.duration * (i / (tickCount - 1))
-      const x = currentMargins.left + chartWidth * (i / (tickCount - 1))
+      const x = currentMargin.left + chartWidth * (i / (tickCount - 1))
       const label = formatRelativeTime(time - viewRange.end, viewRange.duration)
       ticks.push({ x, label, time })
     }
-
     return ticks
   })
 
-  // 坐标转换
   const getX = (timestamp) => {
     const viewRange = view.value
-    const currentMargins = currentMargin
-    const chartWidth = chartSize.value.width - currentMargins.left - currentMargins.right
+    const chartWidth = chartSize.value.width - currentMargin.left - currentMargin.right
     const ratio = Math.max(0, Math.min(1, (timestamp - viewRange.start) / viewRange.duration))
-    return currentMargins.left + chartWidth * ratio
+    return currentMargin.left + chartWidth * ratio
   }
 
   const getY = (value) => {
     if (yTicks.value.length < 2) return chartSize.value.height / 2
-
     const minY = yTicks.value[0].value
     const maxY = yTicks.value[yTicks.value.length - 1].value
     const ratio = (value - minY) / (maxY - minY) || 0
-    const currentMargins = currentMargin
-    return currentMargins.top + (chartSize.value.height - currentMargins.top - currentMargins.bottom) * (1 - ratio)
+    return currentMargin.top + (chartSize.value.height - currentMargin.top - currentMargin.bottom) * (1 - ratio)
   }
 
-  // 生成线条路径
   const sampleSeriesForRender = (data) => {
     const viewRange = view.value
     const validData = data.filter(point => point.time >= viewRange.start && point.time <= viewRange.end)
@@ -159,28 +160,90 @@ export function useChartViewport(props, visibleDataSeries, timeWindow, isPaused,
 
   const formatReadout = (val) => {
     if (!Number.isFinite(val)) return '--'
-    const abs = Math.abs(val)
-    if (abs >= 1000) return val.toFixed(0)
-    if (abs >= 10) return val.toFixed(2)
-    return val.toFixed(3)
+    const clean = Math.abs(val) < 5e-4 ? 0 : val
+    const abs = Math.abs(clean)
+    if (abs >= 1000) return clean.toFixed(0)
+    if (abs >= 10) return clean.toFixed(2)
+    return clean.toFixed(3)
   }
+
+  const latestPoint = (data) => {
+    const { start, end } = view.value
+    for (let i = data.length - 1; i >= 0; i--) {
+      if (data[i].time >= start && data[i].time <= end) return data[i]
+    }
+    return null
+  }
+
+  const getVisibleDataPoints = (data) => {
+    const pt = latestPoint(data)
+    return pt ? [pt] : []
+  }
+
+  const latestValueForSeries = (series) => {
+    if (!series?.data?.length) return '--'
+    const pt = series.data[series.data.length - 1]
+    return pt ? formatReadout(pt.value) : '--'
+  }
+
+  // Non-overlapping right-edge live value badges with iterative push-apart
+  const liveBadges = computed(() => {
+    const items = []
+    for (const series of visibleDataSeries.value) {
+      if (!series.visible) continue
+      const pt = latestPoint(series.data)
+      if (!pt) continue
+      const rawY = getY(pt.value)
+      items.push({
+        id: series.id,
+        color: series.color,
+        rawX: getX(pt.time),
+        rawY,
+        y: rawY,
+        text: formatReadout(pt.value)
+      })
+    }
+    if (!items.length) return []
+    const minY = currentMargin.top + 9
+    const maxY = Math.max(minY, chartSize.value.height - currentMargin.bottom - 9)
+    const minGap = 20
+    items.sort((a, b) => a.rawY - b.rawY)
+    for (let iter = 0; iter < 8; iter++) {
+      for (let i = 1; i < items.length; i++) {
+        const diff = items[i].y - items[i - 1].y
+        if (diff < minGap) {
+          const push = (minGap - diff) / 2
+          items[i - 1].y -= push
+          items[i].y += push
+        }
+      }
+      if (items[0].y < minY) items[0].y = minY
+      for (let i = 1; i < items.length; i++) {
+        if (items[i].y < items[i - 1].y + minGap) items[i].y = items[i - 1].y + minGap
+      }
+      const overflow = items[items.length - 1].y - maxY
+      if (overflow > 0) {
+        items[items.length - 1].y = maxY
+        for (let i = items.length - 2; i >= 0; i--) {
+          if (items[i].y > items[i + 1].y - minGap) items[i].y = Math.max(minY, items[i + 1].y - minGap)
+        }
+      }
+    }
+    return items
+  })
 
   const onChartHover = (event) => {
     const rect = event.currentTarget?.getBoundingClientRect?.()
     if (!rect) return
     const x = event.clientX - rect.left
-    const minX = currentMargin.left
-    const maxX = chartSize.value.width - currentMargin.right
-    if (x < minX || x > maxX) {
+    if (x < currentMargin.left || x > chartSize.value.width - currentMargin.right) {
       hoverX.value = null
       return
     }
     hoverX.value = x
   }
 
-  const onChartLeave = () => {
-    hoverX.value = null
-  }
+  const onChartLeave = () => { hoverX.value = null }
 
   const hoverReadout = computed(() => {
     if (hoverX.value === null || !visibleDataSeries.value.length) return null
@@ -201,25 +264,17 @@ export function useChartViewport(props, visibleDataSeries, timeWindow, isPaused,
       if (best) items.push({ id: series.id, name: series.name, color: series.color, value: formatReadout(best.value) })
     }
     if (!items.length) return null
-    const rightSide = hoverX.value > chartSize.value.width - 170
+    const rightSide = hoverX.value > chartSize.value.width - 210
     return {
       x: hoverX.value,
       timeLabel: formatRelativeTime(rel, viewRange.duration),
       items,
       style: {
-        left: rightSide ? `${Math.max(8, hoverX.value - 160)}px` : `${hoverX.value + 10}px`,
+        left: rightSide ? `${Math.max(8, hoverX.value - 172)}px` : `${hoverX.value + 12}px`,
         top: '14px'
       }
     }
   })
-
-  const getVisibleDataPoints = data => {
-    const { start, end } = view.value
-    for (let i = data.length - 1; i >= 0; i--) {
-      if (data[i].time >= start && data[i].time <= end) return [data[i]]
-    }
-    return []
-  }
 
   const pauseChart = () => {
     if (isPaused.value) {
@@ -240,7 +295,6 @@ export function useChartViewport(props, visibleDataSeries, timeWindow, isPaused,
     renderNow.value = Date.now()
   }
 
-  // 缩放和平移功能
   const handleZoom = (event) => {
     event.preventDefault()
     const delta = event.deltaY > 0 ? 0.9 : 1.1
@@ -265,9 +319,7 @@ export function useChartViewport(props, visibleDataSeries, timeWindow, isPaused,
     panStart.value = { x: event.clientX, y: event.clientY }
   }
 
-  const endPan = () => {
-    isPanning.value = false
-  }
+  const endPan = () => { isPanning.value = false }
 
   const updateChartSize = () => {
     const node = chartContainer.value
@@ -307,6 +359,7 @@ export function useChartViewport(props, visibleDataSeries, timeWindow, isPaused,
   return {
     chartContainer, chartReady, chartSize, currentMargin, gridSpacing,
     xTicks, yTicks, getX, getY, getLinePath, getAreaPath, getVisibleDataPoints,
+    liveBadges, latestValueForSeries,
     hoverReadout, onChartHover, onChartLeave, formatReadout,
     pauseChart, resetZoom, resetTimeAxis, handleZoom, startPan, handlePan, endPan
   }

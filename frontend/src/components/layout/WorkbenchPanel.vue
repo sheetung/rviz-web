@@ -4,6 +4,7 @@
     :class="[panelClass, { 'is-collapsed': isCollapsed, 'is-collapsible': collapsible }]"
   >
     <header
+      v-if="!hideHeader"
       class="workbench-panel-header"
       :class="{ clickable: collapsible }"
       @click="onHeaderClick"
@@ -62,6 +63,10 @@ export default {
       default: undefined
     },
     defaultCollapsed: {
+      type: Boolean,
+      default: false
+    },
+    hideHeader: {
       type: Boolean,
       default: false
     }

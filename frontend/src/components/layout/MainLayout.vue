@@ -146,13 +146,21 @@
             </button>
           </template>
 
-          <div class="rtsp-connection-panel">
+          <div class="rtsp-connection-panel" role="dialog" aria-label="RTSP 视频连接">
             <div class="rtsp-connection-header">
               <div>
                 <strong>RTSP 视频连接</strong>
-                <small>{{ rtspReady ? '视频流已连接' : showRtspVideo ? '正在连接视频流' : '输入网络流地址后连接' }}</small>
+                <small>实时低延迟 MJPEG 转发窗口</small>
               </div>
-              <span class="rtsp-status-dot" :class="{ connected: rtspReady, connecting: rtspConnecting || (showRtspVideo && !rtspReady) }"></span>
+              <div class="rtsp-header-right">
+                <span class="rtsp-state-pill" :class="{ connected: rtspReady, connecting: rtspConnecting || (showRtspVideo && !rtspReady) }">
+                  <span class="rtsp-status-dot" :class="{ connected: rtspReady, connecting: rtspConnecting || (showRtspVideo && !rtspReady) }"></span>
+                  {{ rtspReady ? '已连接' : rtspConnecting || showRtspVideo ? '连接中' : '未连接' }}
+                </span>
+                <button type="button" class="rtsp-close-btn" aria-label="关闭弹窗" @click="showRtspConnection = false">
+                  <el-icon :size="13"><Close /></el-icon>
+                </button>
+              </div>
             </div>
 
             <label for="rtsp-toolbar-source">网络流地址</label>
@@ -279,11 +287,12 @@
           class="float-tool-btn"
           :class="{ active: activeSceneTool === '2d_pose' }"
           :disabled="readOnlyBackend"
-          title="2D 初始位姿"
+          title="2D 初始位姿 (P)"
           aria-label="2D 初始位姿"
           @click="activateSceneTool('2d_pose')"
         >
           <el-icon :size="16"><Location /></el-icon>
+          <span class="float-tool-kbd">P</span>
         </button>
       </div>
 
@@ -318,17 +327,28 @@
         >
           <el-icon :size="15"><Connection /></el-icon>
         </button>
-        <el-dropdown trigger="click" placement="top" @command="setSceneViewPreset">
+        <el-dropdown trigger="click" placement="top-start" popper-class="compact-view-popper" @command="setSceneViewPreset">
           <button type="button" class="vp-btn vp-dropdown-btn" title="视角预设" aria-label="视角预设">
             <el-icon :size="15"><View /></el-icon>
             <el-icon :size="10" class="dropdown-caret"><ArrowDown /></el-icon>
           </button>
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item command="top">俯视图</el-dropdown-item>
-              <el-dropdown-item command="side">侧视图</el-dropdown-item>
-              <el-dropdown-item command="iso">等距图</el-dropdown-item>
-              <el-dropdown-item command="configured" divided>恢复配置视角</el-dropdown-item>
+              <el-dropdown-item command="top" :class="{ 'is-active-preset': settingsSnapshot.scene.viewPreset === 'top' }">
+                <span>俯视图 (+Z)</span>
+                <span class="preset-check">{{ settingsSnapshot.scene.viewPreset === 'top' ? '✓' : '' }}</span>
+              </el-dropdown-item>
+              <el-dropdown-item command="side" :class="{ 'is-active-preset': settingsSnapshot.scene.viewPreset === 'side' }">
+                <span>侧视图 (-Y)</span>
+                <span class="preset-check">{{ settingsSnapshot.scene.viewPreset === 'side' ? '✓' : '' }}</span>
+              </el-dropdown-item>
+              <el-dropdown-item command="iso" :class="{ 'is-active-preset': settingsSnapshot.scene.viewPreset === 'iso' }">
+                <span>等距视图</span>
+                <span class="preset-check">{{ settingsSnapshot.scene.viewPreset === 'iso' ? '✓' : '' }}</span>
+              </el-dropdown-item>
+              <el-dropdown-item command="configured" divided>
+                <span>恢复配置视角</span>
+              </el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
@@ -359,13 +379,42 @@
           aria-label="录像"
           @click="toggleSceneRecording"
         >
-          <span v-if="!isSceneRecording" class="rec-dot" aria-hidden="true"></span>
+          <span v-if="!isSceneRecording" class="rec-ring" aria-hidden="true"></span>
           <el-icon v-else :size="14"><VideoPause /></el-icon>
         </button>
         <span class="vp-sep vp-frame-sep" aria-hidden="true"></span>
-        <span class="vp-frame-chip" :title="`Fixed Frame: ${settingsSnapshot.fixedFrame || 'map'}`">
-          {{ settingsSnapshot.fixedFrame || 'map' }}<template v-if="settingsSnapshot.followFrame"> → {{ settingsSnapshot.followFrame }}</template>
-        </span>
+        <el-dropdown
+          trigger="click"
+          placement="top-start"
+          popper-class="compact-view-popper"
+          @command="onConfigFixedFrameChange"
+        >
+          <button
+            type="button"
+            class="vp-frame-chip"
+            :title="`切换参考坐标系 (当前: ${settingsSnapshot.fixedFrame || 'map'})`"
+          >
+            <span>{{ settingsSnapshot.fixedFrame || 'map' }}</span>
+            <template v-if="settingsSnapshot.followFrame">
+              <span class="vp-frame-arrow">→</span>
+              <span>{{ settingsSnapshot.followFrame }}</span>
+            </template>
+            <el-icon :size="10" class="dropdown-caret"><ArrowDown /></el-icon>
+          </button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item
+                v-for="frameId in quickFrameOptions"
+                :key="frameId"
+                :command="frameId"
+                :class="{ 'is-active-preset': settingsSnapshot.fixedFrame === frameId }"
+              >
+                <span class="preset-mono">{{ frameId }}</span>
+                <span class="preset-check">{{ settingsSnapshot.fixedFrame === frameId ? '✓' : '' }}</span>
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </div>
 
       <!-- Floating Bottom Chart Dock -->
@@ -400,8 +449,9 @@
           id="chart"
           title="实时曲线"
           panel-class="chart-dock-panel"
+          hide-header
         >
-          <ChartPanel :compact="true" :active="showChartDock" />
+          <ChartPanel :compact="true" :active="showChartDock" @close="toggleChartDock" />
         </WorkbenchPanel>
       </div>
 
@@ -445,10 +495,19 @@
                 id="gps"
                 title="位姿信息"
                 panel-class="gps-mini-panel"
+                hide-header
                 :style="getSidePanelStyle('gps')"
               >
                 <PosePanel
                   :current-odom-topic="settingsSnapshot.position.odomTopic"
+                  :available-odom-topics="availableOdomTopics"
+                  :show-robot-model="settingsSnapshot.position.showRobotModel"
+                  :follow-frame="settingsSnapshot.followFrame"
+                  :frame-ids="availableFrameIds"
+                  @odom-topic-change="onOdomTopicChange"
+                  @toggle-robot-model="onPositionSettingsChange({ showRobotModel: $event })"
+                  @toggle-follow="onToggleQuickFollow"
+                  @pose-update="currentUavPose = $event"
                 />
               </WorkbenchPanel>
             </div>
@@ -457,6 +516,7 @@
                 id="goal"
                 title="期望目标"
                 panel-class="goal-mini-panel"
+                hide-header
                 :style="getSidePanelStyle('goal')"
               >
                 <ExpectedGoalPanel
@@ -464,9 +524,12 @@
                   :publishing="connectionStore.publishingTopics.includes(settingsSnapshot.goal.topic)"
                   :goal="settingsSnapshot.goal"
                   :fixed-frame="settingsSnapshot.fixedFrame"
+                  :available-goal-topics="availableGoalTopics"
+                  :current-pose="currentUavPose"
                   @goal-update="onGoalUpdate"
                   @goal-preview="onGoalPreview"
                   @goal-publish="onGoalPublish"
+                  @activate-goal-tool="activateSceneTool('2d_goal')"
                 />
               </WorkbenchPanel>
             </div>
@@ -476,6 +539,7 @@
             id="topics"
             title="Displays"
             panel-class="topic-config-mini-panel"
+            hide-header
             :style="getSidePanelStyle('topics')"
           >
             <TopicConfigPanel
@@ -489,6 +553,7 @@
               @odom-topic-change="onOdomTopicChange"
               @position-settings-change="onPositionSettingsChange"
               @active-legend-change="activeCloudLegend = $event"
+              @topics-loaded="allKnownTopics = $event"
             />
           </WorkbenchPanel>
 
@@ -496,10 +561,8 @@
             id="settings"
             title="设置"
             panel-class="settings-mini-panel"
+            hide-header
             :style="getSidePanelStyle('settings')"
-            collapsible
-            :collapsed="settingsCollapsed"
-            @update:collapsed="setPanelCollapsed('settings', $event)"
           >
             <AsyncSettingsPanel
               :settings-snapshot="settingsSnapshot"
@@ -522,7 +585,7 @@
 <script>
 import { ref, computed, nextTick, defineAsyncComponent, watchEffect, onBeforeUnmount } from 'vue'
 import {
-  Aim, ArrowDown, ArrowLeft, ArrowRight, Camera, Connection, DataAnalysis, Flag, FullScreen, Grid,
+  Aim, ArrowDown, ArrowLeft, ArrowRight, Camera, Close, Connection, DataAnalysis, Flag, FullScreen, Grid,
   Location, Menu, Monitor, Moon, Refresh, RefreshLeft, Search, Setting, Sunny, VideoCamera, VideoPause, View
 } from '@element-plus/icons-vue'
 
@@ -553,6 +616,7 @@ export default {
     ArrowLeft,
     ArrowRight,
     Camera,
+    Close,
     Connection,
     DataAnalysis,
     Flag,
@@ -588,9 +652,9 @@ export default {
     const activeSceneTool = ref('move')
     const activePanel = ref('topics')
     const panelTabs = [
-      { id: 'topics', label: 'Displays' },
-      { id: 'poseGoal', label: '位姿 / 目标' },
-      { id: 'settings', label: '设置' }
+      { id: 'topics', label: '图层' },
+      { id: 'poseGoal', label: '位姿 · 目标' },
+      { id: 'settings', label: '工作区' }
     ]
     const selectPanel = (id) => {
       activePanel.value = id
@@ -609,8 +673,33 @@ export default {
     const commandOpen = ref(false)
     const activeCloudLegend = ref(null)
     const paletteTopics = ref([])
+    const allKnownTopics = ref([])
+    const currentUavPose = ref(null)
     let configuredCameraState = null
     let configuredViewPreset = 'iso'
+
+    const availableOdomTopics = computed(() =>
+      allKnownTopics.value.filter(t => String(t?.messageType || '').endsWith('Odometry'))
+    )
+    const availableGoalTopics = computed(() =>
+      allKnownTopics.value.filter(t => String(t?.messageType || '').endsWith('PoseStamped'))
+    )
+    const quickFrameOptions = computed(() =>
+      [...new Set([settingsSnapshot.value.fixedFrame || 'map', ...(displays.availableFrameIds.value || [])].filter(Boolean))].sort((a, b) => a.localeCompare(b))
+    )
+    const onToggleQuickFollow = () => {
+      if (settingsSnapshot.value.followFrame) {
+        displays.topicConfigRef.value?.setFollowFrameSilently?.('')
+        displays.onFollowFrameChange('')
+      } else {
+        const frames = displays.availableFrameIds.value || []
+        const candidate = frames.includes('base_link') ? 'base_link' : frames[0] || ''
+        if (candidate) {
+          displays.topicConfigRef.value?.setFollowFrameSilently?.(candidate)
+          displays.onFollowFrameChange(candidate)
+        }
+      }
+    }
 
     const sceneShowGrid = ref(true)
     const sceneShowAxes = ref(true)
@@ -784,12 +873,23 @@ export default {
         toggleZenMode()
       }
     }
-    if (typeof window !== 'undefined') window.addEventListener('keydown', onGlobalKeydown, true)
+    const onOpenPanelEvent = (event) => {
+      const target = event?.detail
+      if (['topics', 'poseGoal', 'settings'].includes(target)) {
+        if (layout.sidebarCollapsed.value) layout.toggleSidebar()
+        selectPanel(target)
+      }
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('keydown', onGlobalKeydown, true)
+      window.addEventListener('cloudtrace:open-panel', onOpenPanelEvent)
+    }
 
     onBeforeUnmount(() => {
       if (typeof window !== 'undefined') {
         window.removeEventListener('resize', onResizeWindow)
         window.removeEventListener('keydown', onGlobalKeydown, true)
+        window.removeEventListener('cloudtrace:open-panel', onOpenPanelEvent)
       }
       if (typeof document === 'undefined') return
       const root = document.documentElement
@@ -1053,6 +1153,12 @@ export default {
       runPaletteAction,
       addTopicFromPalette,
       activeCloudLegend,
+      allKnownTopics,
+      currentUavPose,
+      availableOdomTopics,
+      availableGoalTopics,
+      quickFrameOptions,
+      onToggleQuickFollow,
       getCameraQuaternion,
       flyToAxis,
       settingsSnapshot,
@@ -1321,9 +1427,9 @@ export default {
 }
 
 .float-tool-btn.active {
-  background: var(--accent-soft);
-  color: var(--accent);
-  border-color: var(--accent-strong-30);
+  background: var(--accent-soft) !important;
+  color: var(--accent) !important;
+  border-color: var(--accent-strong-30) !important;
   box-shadow: inset 0 0 0 1px var(--accent-strong-20);
 }
 
@@ -1395,12 +1501,18 @@ export default {
   margin: 0 4px;
 }
 
-.rec-dot {
-  width: 10px;
-  height: 10px;
+.rec-ring {
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
-  background: var(--danger);
-  box-shadow: 0 0 0 2px var(--danger-soft);
+  border: 2px solid color-mix(in srgb, var(--danger) 78%, transparent);
+  background: transparent;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.vp-rec-btn:hover .rec-ring {
+  border-color: var(--danger);
+  background: var(--danger-soft);
 }
 
 .vp-rec-btn.recording-active {
@@ -1408,20 +1520,71 @@ export default {
   background: var(--danger);
   border-color: var(--danger);
   box-shadow: 0 0 0 3px var(--danger-soft);
+  animation: recPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes recPulse {
+  0%, 100% { box-shadow: 0 0 0 2px var(--danger-soft); }
+  50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--danger) 12%, transparent); }
 }
 
 .vp-frame-chip {
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--text-secondary);
-  padding: 2px 8px;
-  border-radius: 999px;
+  font-weight: 500;
+  color: var(--text-primary);
+  padding: 0 8px 0 9px;
+  border-radius: 8px;
   background: var(--neutral-05);
-  border: 1px solid var(--border-muted);
+  border: 1px solid var(--border);
   white-space: nowrap;
-  max-width: 160px;
+  max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.vp-frame-chip:hover {
+  border-color: var(--accent-strong-30);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.vp-frame-arrow {
+  color: var(--text-muted);
+}
+
+:global(.compact-view-popper .el-dropdown-menu__item) {
+  min-height: 30px !important;
+  line-height: 30px !important;
+  padding: 0 10px !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 12px;
+}
+
+:global(.compact-view-popper .el-dropdown-menu__item.is-active-preset) {
+  color: var(--accent) !important;
+  font-weight: 600;
+  background: var(--accent-soft);
+}
+
+.preset-check {
+  color: var(--accent);
+  font-size: 11px;
+  min-width: 12px;
+  text-align: right;
+}
+
+.preset-mono {
+  font-family: var(--font-mono);
 }
 
 .dropdown-caret {
@@ -1692,23 +1855,66 @@ export default {
   font-size: 11px;
 }
 
-.rtsp-status-dot {
-  width: 8px;
-  height: 8px;
+.rtsp-header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   flex: 0 0 auto;
-  margin-top: 4px;
+}
+
+.rtsp-state-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--neutral-10);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.rtsp-state-pill.connected {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.rtsp-state-pill.connecting {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.rtsp-close-btn {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.rtsp-close-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.rtsp-status-dot {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
   border-radius: 50%;
   background: var(--text-muted);
 }
 
 .rtsp-status-dot.connected {
   background: var(--success);
-  box-shadow: 0 0 0 3px var(--success-soft);
 }
 
 .rtsp-status-dot.connecting {
   background: var(--warning);
-  box-shadow: 0 0 0 3px var(--warning-soft);
 }
 
 .rtsp-config-note {

@@ -1,50 +1,55 @@
 <template>
   <div ref="statusRef" class="connection-status">
-      <el-button
-        class="connection-trigger"
-        text
-        size="small"
-        :aria-expanded="showDetails"
-        @click="toggleDetails"
-        :loading="connectionStore.isConnecting"
-      >
-        <span class="connection-dot" :class="badgeType" aria-hidden="true"></span>
-        {{ connectionStore.connectionStatusText }}
-        <span> · v2{{ connectionStore.capabilities?.read_only ? ' 只读' : '' }}</span>
-        <el-icon class="details-arrow" :class="{ open: showDetails }"><ArrowDown /></el-icon>
-      </el-button>
+    <el-button
+      class="connection-trigger"
+      text
+      size="small"
+      :aria-expanded="showDetails"
+      :loading="connectionStore.isConnecting"
+      @click="toggleDetails"
+    >
+      <span class="connection-dot" :class="badgeType" aria-hidden="true"></span>
+      {{ connectionStore.connectionStatusText }}
+      <span class="connection-ver">· v2{{ connectionStore.capabilities?.read_only ? ' 只读' : '' }}</span>
+      <el-icon class="details-arrow" :class="{ open: showDetails }"><ArrowDown /></el-icon>
+    </el-button>
 
     <transition name="status-popover">
-      <div v-if="showDetails" class="status-popover-panel">
+      <div v-if="showDetails" class="status-popover-panel" role="dialog" aria-label="系统诊断">
         <div class="status-popover-header">
-          <div>
-            <div class="status-title">系统状态</div>
-            <div class="status-subtitle">{{ connectionStore.wsUrl }}</div>
+          <div class="header-info">
+            <div class="status-title-row">
+              <span class="connection-dot" :class="badgeType" aria-hidden="true"></span>
+              <span class="status-title">系统诊断</span>
+              <span class="latency-badge" v-if="connectionStore.connectionLatency !== null">
+                {{ connectionStore.connectionLatency }}ms
+              </span>
+            </div>
+            <div class="status-subtitle" :title="connectionStore.wsUrl">{{ connectionStore.wsUrl }}</div>
           </div>
-          <el-button size="small" text @click.stop="reconnect">重连</el-button>
+          <button type="button" class="reconnect-btn" @click.stop="reconnect">
+            <el-icon :size="12"><Refresh /></el-icon>
+            重连
+          </button>
         </div>
 
-        <StatusPanel :compact="true" wide />
+        <StatusPanel :compact="true" />
 
-        <div class="connection-meta">
-          <span>订阅 {{ connectionStore.subscribedTopics.length }} 个主题</span>
-          <span>重连 {{ connectionStore.reconnectAttempts || 0 }} 次</span>
-        </div>
-
-        <div class="version-meta" aria-label="版本信息">
-          <span>前端 v{{ frontendVersion }}</span>
-          <span>{{ backendVersionText }}</span>
+        <div class="diag-meta-row">
+          <span>订阅 <strong>{{ connectionStore.subscribedTopics.length }}</strong> 个话题</span>
+          <span>重连 <strong>{{ connectionStore.reconnectAttempts || 0 }}</strong> 次</span>
+          <span class="ver-sep">·</span>
+          <span class="ver-text">前端 v{{ frontendVersion }}</span>
+          <span class="ver-text">{{ backendVersionText }}</span>
         </div>
 
         <div v-if="connectionStore.subscribedTopics.length > 0" class="subscribed-topics">
-          <el-tag
+          <span
             v-for="topic in visibleTopics"
             :key="topic"
-            size="small"
-            class="topic-tag"
-          >
-            {{ topic }}
-          </el-tag>
+            class="topic-pill"
+            :title="topic"
+          >{{ topic }}</span>
           <span v-if="hiddenTopicCount > 0" class="topic-more">+{{ hiddenTopicCount }}</span>
         </div>
       </div>
@@ -54,7 +59,7 @@
 
 <script>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { ArrowDown } from '@element-plus/icons-vue'
+import { ArrowDown, Refresh } from '@element-plus/icons-vue'
 import { useConnectionStore } from '../../composables/useConnectionStore'
 import StatusPanel from '../panels/StatusPanel.vue'
 
@@ -62,6 +67,7 @@ export default {
   name: 'ConnectionStatus',
   components: {
     ArrowDown,
+    Refresh,
     StatusPanel
   },
   setup() {
@@ -70,24 +76,19 @@ export default {
     const statusRef = ref(null)
     const frontendVersion = import.meta.env.VITE_FRONTEND_VERSION || 'unknown'
     const backendVersionText = computed(() => {
-      if (!connectionStore.isConnected) return '后端未连接'
+      if (!connectionStore.isConnected) return '后端离线'
       const version = connectionStore.capabilities?.backend_version
       return version && !['unknown', 'unavailable'].includes(version)
         ? `后端 v${version}`
-        : '后端版本未知'
+        : '后端未知'
     })
 
-    // 徽章类型
     const badgeType = computed(() => {
       switch (connectionStore.connectionStatus) {
-        case 'connected':
-          return 'success'
-        case 'connecting':
-          return 'warning'
-        case 'error':
-          return 'danger'
-        default:
-          return 'info'
+        case 'connected': return 'success'
+        case 'connecting': return 'warning'
+        case 'error': return 'danger'
+        default: return 'info'
       }
     })
 
@@ -111,13 +112,8 @@ export default {
       connectionStore.reconnect()
     }
 
-    onMounted(() => {
-      document.addEventListener('click', handleDocumentClick)
-    })
-
-    onUnmounted(() => {
-      document.removeEventListener('click', handleDocumentClick)
-    })
+    onMounted(() => document.addEventListener('click', handleDocumentClick))
+    onUnmounted(() => document.removeEventListener('click', handleDocumentClick))
 
     return {
       statusRef,
@@ -141,14 +137,13 @@ export default {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
 }
 
 .connection-trigger {
-  min-height: 28px;
-  height: 28px;
+  min-height: 30px;
+  height: 30px;
   padding: 0 10px;
-  border-radius: 999px;
+  border-radius: 9px;
   font-size: 12px;
   font-weight: 500;
   color: var(--text-primary);
@@ -156,6 +151,13 @@ export default {
 
 .connection-trigger:hover {
   background: var(--bg-hover) !important;
+}
+
+.connection-ver {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  margin-left: 3px;
 }
 
 .connection-dot {
@@ -194,14 +196,14 @@ export default {
   position: absolute;
   top: calc(100% + 10px);
   right: 0;
-  width: min(740px, calc(100vw - 24px));
+  width: min(410px, calc(100vw - 24px));
   padding: 14px;
   background: var(--surface-glass-solid);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
   border: 1px solid var(--border-strong);
   border-radius: 14px;
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--shadow-lg), inset 0 1px 0 var(--glass-specular);
   z-index: 3000;
 }
 
@@ -209,7 +211,7 @@ export default {
   content: '';
   position: absolute;
   top: -5px;
-  right: 26px;
+  right: 40px;
   width: 9px;
   height: 9px;
   background: var(--surface-glass-solid);
@@ -222,10 +224,25 @@ export default {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   margin-bottom: 12px;
   padding-bottom: 10px;
   border-bottom: 1px solid var(--border-muted);
+}
+
+.header-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.status-title-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.status-title-row .connection-dot {
+  margin-inline-end: 2px;
 }
 
 .status-title {
@@ -234,59 +251,105 @@ export default {
   font-weight: 650;
 }
 
+.latency-badge {
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--success-soft);
+  color: var(--success);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
 .status-subtitle {
-  max-width: 560px;
-  margin-top: 2px;
+  margin-top: 3px;
   color: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10.5px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.connection-meta {
+.reconnect-btn {
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.reconnect-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.diag-meta-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 12px;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border-muted);
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 
-.version-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  margin-top: 8px;
-  padding-top: 8px;
+.diag-meta-row strong {
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+}
+
+.ver-sep {
+  color: var(--text-muted);
+}
+
+.ver-text {
   color: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: 11px;
-  border-top: 1px solid var(--border-muted);
+  font-size: 10.5px;
 }
 
 .subscribed-topics {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
-  margin-top: 8px;
+  margin-top: 9px;
 }
 
-.topic-tag {
-  max-width: 180px;
-  font-family: var(--font-mono);
-  font-size: 11px;
+.topic-pill {
+  max-width: 190px;
+  padding: 2px 8px;
   border-radius: 6px;
+  background: var(--neutral-10);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .topic-more {
-  color: var(--text-secondary);
-  font-size: 11px;
-  line-height: 24px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 20px;
+  padding: 0 3px;
 }
 
 .status-popover-enter-active,
@@ -302,10 +365,18 @@ export default {
 
 @media (max-width: 780px) {
   .status-popover-panel {
-    right: -8px;
+    right: -4px;
+  }
+  .status-popover-panel::before {
+    right: 22px;
   }
 }
+
 @media (pointer: coarse) {
-  .status-popover-panel { max-height: calc(100dvh - var(--header-h) - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
+  .status-popover-panel {
+    max-height: calc(100dvh - var(--header-h) - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
 }
 </style>

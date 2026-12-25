@@ -18,13 +18,19 @@
       <span>初始化 3D 场景...</span>
     </div>
 
-    <div class="tool-hint" v-show="!loading">
-      <div class="hint-content">
+    <div v-if="!loading && activeTool !== 'move'" class="active-tool-banner" role="status">
+      <span class="banner-dot" aria-hidden="true"></span>
+      <strong>{{ activeToolLabel }}</strong>
+      <small>{{ toolHint }}</small>
+      <button type="button" class="cancel-navigation" @pointerdown.stop @click.stop="cancelNavigationSelection">取消 (Esc)</button>
+    </div>
+
+    <div class="tool-hint" v-show="!loading && (activeTool === 'move' || followFrameHint)">
+      <div v-if="followFrameHint" class="follow-frame-hint" role="status">{{ followFrameHint }}</div>
+      <div v-if="activeTool === 'move'" class="hint-content">
         <strong>{{ activeToolLabel }}</strong>
         <small>{{ toolHint }}</small>
       </div>
-      <button v-if="activeTool !== 'move'" type="button" class="cancel-navigation" @pointerdown.stop @click.stop="cancelNavigationSelection">取消 / 返回移动</button>
-      <div v-if="followFrameHint" class="follow-frame-hint" role="status">{{ followFrameHint }}</div>
     </div>
   </div>
 </template>
@@ -467,15 +473,62 @@ export default {
   100% { transform: rotate(360deg); }
 }
 
+.active-tool-banner {
+  position: absolute;
+  top: 62px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 48;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 14px;
+  border-radius: 999px;
+  background: var(--surface-glass-solid);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid var(--accent-strong-50);
+  box-shadow: var(--shadow-lg), 0 0 0 1px var(--accent-soft);
+  color: var(--text-primary);
+  font-size: 12px;
+  white-space: nowrap;
+  max-width: calc(100% - 140px);
+}
+
+.active-tool-banner .banner-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  flex: 0 0 auto;
+}
+
+.active-tool-banner strong {
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.active-tool-banner small {
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .tool-hint {
   position: absolute;
   bottom: var(--viewport-bottom, 12px);
   right: var(--hud-right, 376px);
   z-index: 35;
-  opacity: 0.92;
+  opacity: 0.84;
   transition: opacity 0.2s ease, bottom 0.18s ease;
   max-width: min(420px, calc(100% - 100px));
   pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
 }
 
 .tool-hint:hover {
@@ -487,26 +540,29 @@ export default {
   backdrop-filter: blur(16px) saturate(140%);
   -webkit-backdrop-filter: blur(16px) saturate(140%);
   color: var(--text-secondary);
-  padding: 7px 12px;
-  border-radius: 12px;
+  padding: 5px 11px;
+  border-radius: 999px;
   font-family: var(--font-sans);
-  font-size: 11.5px;
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-md);
+  font-size: 11px;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
+  white-space: nowrap;
 }
 
 @media (max-width: 1220px) {
   .tool-hint {
     display: none;
   }
+  .active-tool-banner small {
+    display: none;
+  }
 }
 
 .follow-frame-hint {
-  margin-top: 6px;
   padding: 4px 10px;
   color: var(--text-primary);
   background: var(--surface-glass);
@@ -520,32 +576,33 @@ export default {
 
 .hint-content strong {
   color: var(--accent);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
 }
+
 .cancel-navigation {
   pointer-events: auto;
-  min-height: 32px;
-  margin-top: 6px;
-  padding: 0 12px;
+  height: 26px;
+  padding: 0 11px;
   border: 1px solid var(--border-strong);
   border-radius: 999px;
-  background: var(--surface-glass-strong);
-  backdrop-filter: blur(12px);
+  background: var(--bg-elevated);
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
-  box-shadow: var(--shadow-sm);
-  transition: border-color 0.15s ease, color 0.15s ease;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
 }
+
 .cancel-navigation:hover {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-soft);
 }
+
 @media (pointer: coarse) {
   .hint-content { font-size: 12px; }
-  .cancel-navigation { min-height: 40px; }
+  .cancel-navigation { min-height: 34px; }
 }
 </style>

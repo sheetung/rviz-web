@@ -23,44 +23,53 @@
       <div v-else class="video-loading">{{ reconnecting ? '正在重新连接视频流…' : '正在读取视频流' }}</div>
     </div>
 
+    <div class="video-topbar" @pointerdown="startDrag">
+      <div class="video-live-badge" :class="{ online: isReady, retrying: reconnecting }">
+        <span class="live-dot" aria-hidden="true"></span>
+        <span>{{ reconnecting ? '重连中' : isReady ? 'RTSP 实时' : '连接中' }}</span>
+      </div>
+      <div class="video-topbar-actions">
+        <button
+          type="button"
+          class="overlay-control"
+          title="重新连接"
+          aria-label="重新连接"
+          @pointerdown.stop
+          @click.stop="$emit('reconnect')"
+        >
+          <el-icon :size="13"><Refresh /></el-icon>
+        </button>
+        <button
+          type="button"
+          class="overlay-control"
+          title="视频设置"
+          aria-label="视频设置"
+          @pointerdown.stop
+          @click.stop="$emit('edit')"
+        >
+          <el-icon :size="13"><Setting /></el-icon>
+        </button>
+        <button
+          type="button"
+          class="overlay-control close-control"
+          title="关闭视频"
+          aria-label="关闭视频"
+          @pointerdown.stop
+          @click.stop="$emit('close')"
+        >
+          <el-icon :size="13"><Close /></el-icon>
+        </button>
+      </div>
+    </div>
+
     <button
       type="button"
       class="overlay-control resize-control"
-      title="拖动调整视频大小"
+      title="拖动左上角调整视频大小"
       aria-label="调整视频大小"
       @pointerdown.stop="startResize"
     >
-      <el-icon><FullScreen /></el-icon>
-    </button>
-    <button
-      type="button"
-      class="overlay-control close-control"
-      title="关闭视频"
-      aria-label="关闭视频"
-      @pointerdown.stop
-      @click.stop="$emit('close')"
-    >
-      <el-icon><Close /></el-icon>
-    </button>
-    <button
-      type="button"
-      class="overlay-control reconnect-control"
-      title="重新连接"
-      aria-label="重新连接"
-      @pointerdown.stop
-      @click.stop="$emit('reconnect')"
-    >
-      <el-icon><Refresh /></el-icon>
-    </button>
-    <button
-      type="button"
-      class="overlay-control settings-control"
-      title="视频设置"
-      aria-label="视频设置"
-      @pointerdown.stop
-      @click.stop="$emit('edit')"
-    >
-      <el-icon><Setting /></el-icon>
+      <el-icon :size="12"><FullScreen /></el-icon>
     </button>
   </section>
 </template>
@@ -518,60 +527,107 @@ export default {
   font-size: 12px;
 }
 
-.overlay-control {
+.video-topbar {
   position: absolute;
-  z-index: 5;
-  width: 30px;
-  height: 30px;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 6;
+  height: 36px;
+  padding: 0 8px 0 38px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(180deg, rgba(6, 9, 14, 0.82), rgba(6, 9, 14, 0));
+  opacity: 0;
+  transition: opacity 0.16s ease;
+  cursor: grab;
+}
+
+.video-topbar:active {
+  cursor: grabbing;
+}
+
+.rtsp-video-overlay:hover .video-topbar,
+.rtsp-video-overlay:focus-within .video-topbar,
+.rtsp-video-overlay.is-reconnecting .video-topbar {
+  opacity: 1;
+}
+
+.video-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(10, 14, 22, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+
+.video-live-badge.online .live-dot {
+  background: var(--success);
+  box-shadow: 0 0 6px var(--success);
+}
+
+.video-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.overlay-control {
+  width: 24px;
+  height: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: rgba(255, 255, 255, 0.9);
-  background: rgba(10, 13, 16, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  border-radius: 50%;
+  background: rgba(10, 13, 16, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 7px;
   cursor: pointer;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition: background 0.15s ease, opacity 0.15s ease;
-}
-
-.rtsp-video-overlay:hover .overlay-control,
-.rtsp-video-overlay:focus-within .overlay-control {
-  opacity: 0.88;
-  visibility: visible;
-  pointer-events: auto;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
 .overlay-control:hover,
 .overlay-control:focus-visible {
   color: #fff;
-  background: rgba(10, 13, 16, 0.94);
-  opacity: 1;
+  background: rgba(10, 13, 16, 0.95);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.close-control:hover {
+  background: rgba(220, 38, 38, 0.85);
+  border-color: rgba(248, 113, 113, 0.7);
 }
 
 .resize-control {
-  top: 8px;
-  left: 8px;
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 7;
   cursor: nwse-resize;
+  opacity: 0;
 }
 
-.close-control {
-  top: 8px;
-  right: 8px;
+.rtsp-video-overlay:hover .resize-control,
+.rtsp-video-overlay:focus-within .resize-control {
+  opacity: 0.9;
 }
 
-.reconnect-control {
-  bottom: 8px;
-  left: 8px;
-}
-
-.settings-control {
-  right: 8px;
-  bottom: 8px;
-}
 @media (pointer: coarse) {
-  .overlay-control { width: 32px; height: 32px; opacity: 0.88; visibility: visible; pointer-events: auto; }
+  .video-topbar,
+  .resize-control { opacity: 0.95; }
+  .overlay-control { width: 30px; height: 30px; }
 }
 </style>

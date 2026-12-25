@@ -1,49 +1,96 @@
 <template>
-  <div class="position-panel">
-    <div
-      class="position-source"
-      :class="positionStatusClass"
-      :title="positionStatusText"
-      :aria-label="positionStatusText"
-    >
-      <span class="status-dot" aria-hidden="true"></span>
-      <span>{{ currentOdomTopic || '未选择 Odom 话题' }}</span>
+  <div class="pose-panel">
+    <div class="pose-header">
+      <span class="section-title">飞行姿态与遥测</span>
+      <span class="rate-pill" :class="positionStatusClass" :title="positionStatusText">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span>{{ statusBadgeText }}</span>
+      </span>
     </div>
 
-    <div class="pfd-strip" aria-label="姿态仪与航向罗盘">
-      <svg class="pfd-ball" viewBox="0 0 80 80">
+    <!-- Inline Odom selector + quick vehicle toggles -->
+    <div class="odom-bar">
+      <el-select
+        :model-value="currentOdomTopic"
+        size="small"
+        clearable
+        filterable
+        placeholder="选择 Odometry 话题…"
+        class="odom-select"
+        @update:model-value="$emit('odom-topic-change', $event || '')"
+      >
+        <el-option
+          v-for="topic in availableOdomTopics"
+          :key="topic.name"
+          :label="topic.name"
+          :value="topic.name"
+        />
+      </el-select>
+      <button
+        type="button"
+        class="quick-chip"
+        :class="{ active: showRobotModel }"
+        :disabled="!currentOdomTopic"
+        title="显示/隐藏 3D 无人机模型"
+        @click="$emit('toggle-robot-model', !showRobotModel)"
+      >机模</button>
+      <button
+        type="button"
+        class="quick-chip"
+        :class="{ active: !!followFrame }"
+        :disabled="!frameIds.length && !followFrame"
+        title="一键切换相机跟随"
+        @click="$emit('toggle-follow')"
+      >跟随</button>
+    </div>
+
+    <!-- PFD Artificial Horizon + Heading Compass + Speed Metrics -->
+    <div class="pfd-card" aria-label="姿态仪与航向罗盘">
+      <svg class="pfd-ball" viewBox="0 0 88 88">
         <defs>
-          <clipPath id="pfd-clip">
-            <circle cx="40" cy="40" r="35" />
+          <clipPath id="pfd-clip-v2">
+            <circle cx="44" cy="44" r="38" />
           </clipPath>
         </defs>
-        <g clip-path="url(#pfd-clip)">
+        <g clip-path="url(#pfd-clip-v2)">
           <g :transform="horizonTransform">
-            <rect x="-40" y="-60" width="160" height="100" class="pfd-sky" />
-            <rect x="-40" y="40" width="160" height="100" class="pfd-ground" />
-            <line x1="-40" y1="40" x2="120" y2="40" class="pfd-horizon-line" />
-            <line x1="28" y1="30" x2="52" y2="30" class="pfd-ladder" />
-            <line x1="32" y1="20" x2="48" y2="20" class="pfd-ladder" />
-            <line x1="28" y1="50" x2="52" y2="50" class="pfd-ladder" />
-            <line x1="32" y1="60" x2="48" y2="60" class="pfd-ladder" />
+            <rect x="-40" y="-60" width="168" height="104" class="pfd-sky" />
+            <rect x="-40" y="44" width="168" height="104" class="pfd-ground" />
+            <line x1="-40" y1="44" x2="128" y2="44" class="pfd-horizon-line" />
+            <line x1="30" y1="34" x2="58" y2="34" class="pfd-ladder" />
+            <line x1="34" y1="24" x2="54" y2="24" class="pfd-ladder" />
+            <line x1="30" y1="54" x2="58" y2="54" class="pfd-ladder" />
+            <line x1="34" y1="64" x2="54" y2="64" class="pfd-ladder" />
           </g>
         </g>
-        <circle cx="40" cy="40" r="35" class="pfd-bezel" />
-        <path d="M18 40 H31 L35 44 L40 40 L45 44 L49 40 H62" class="pfd-wings" />
-        <circle cx="40" cy="40" r="2" class="pfd-center-dot" />
+        <!-- Roll arc ticks -->
+        <path d="M18 22 A34 34 0 0 1 70 22" class="pfd-roll-arc" />
+        <line x1="44" y1="8" x2="44" y2="14" class="pfd-roll-mark" />
+        <circle cx="44" cy="44" r="38" class="pfd-bezel" />
+        <path d="M20 44 H34 L38 48 L44 44 L50 48 L54 44 H68" class="pfd-wings" />
+        <circle cx="44" cy="44" r="2.2" class="pfd-center-dot" />
       </svg>
 
-      <div class="compass-card">
-        <div class="compass-readouts">
-          <div class="compass-kv">
-            <span>HDG</span>
-            <strong>{{ headingDeg }}°</strong>
+      <div class="pfd-right">
+        <div class="flight-readout-grid">
+          <div class="flight-kv">
+            <span>航向</span>
+            <strong>{{ headingDeg }}<small>°</small></strong>
           </div>
-          <div class="compass-kv">
-            <span>ALT</span>
-            <strong>{{ positionData.z.toFixed(2) }}m</strong>
+          <div class="flight-kv">
+            <span>高度</span>
+            <strong>{{ fmt(positionData.z, 2) }}<small>m</small></strong>
+          </div>
+          <div class="flight-kv">
+            <span>地速</span>
+            <strong>{{ fmt(positionData.speed, 2) }}<small>m/s</small></strong>
+          </div>
+          <div class="flight-kv">
+            <span>垂速</span>
+            <strong>{{ fmt(positionData.vz, 2) }}<small>m/s</small></strong>
           </div>
         </div>
+
         <div class="compass-tape-wrap">
           <div class="compass-pointer" aria-hidden="true"></div>
           <svg class="compass-tape" viewBox="0 0 180 28" preserveAspectRatio="none">
@@ -66,37 +113,39 @@
               </g>
             </g>
           </svg>
+          <div class="compass-fade left" aria-hidden="true"></div>
+          <div class="compass-fade right" aria-hidden="true"></div>
         </div>
       </div>
     </div>
 
+    <!-- 2x3 Position & Attitude Matrix -->
     <div class="pose-metric-grid">
-      <div class="pose-metric">
-        <span class="metric-label">X</span>
-        <strong class="metric-value">{{ positionData.x.toFixed(3) }}</strong>
+      <div class="pose-metric axis-x">
+        <span class="metric-label">位置 X</span>
+        <strong class="metric-value">{{ fmt(positionData.x, 3) }}<small>m</small></strong>
       </div>
-      <div class="pose-metric">
-        <span class="metric-label">Y</span>
-        <strong class="metric-value">{{ positionData.y.toFixed(3) }}</strong>
+      <div class="pose-metric axis-y">
+        <span class="metric-label">位置 Y</span>
+        <strong class="metric-value">{{ fmt(positionData.y, 3) }}<small>m</small></strong>
       </div>
-      <div class="pose-metric">
-        <span class="metric-label">Z</span>
-        <strong class="metric-value">{{ positionData.z.toFixed(3) }}</strong>
+      <div class="pose-metric axis-z">
+        <span class="metric-label">位置 Z</span>
+        <strong class="metric-value">{{ fmt(positionData.z, 3) }}<small>m</small></strong>
       </div>
-      <div class="pose-metric">
-        <span class="metric-label">ROLL</span>
-        <strong class="metric-value">{{ positionData.roll.toFixed(2) }}°</strong>
+      <div class="pose-metric att">
+        <span class="metric-label">横滚 Roll</span>
+        <strong class="metric-value">{{ fmt(positionData.roll, 2) }}<small>°</small></strong>
       </div>
-      <div class="pose-metric">
-        <span class="metric-label">PITCH</span>
-        <strong class="metric-value">{{ positionData.pitch.toFixed(2) }}°</strong>
+      <div class="pose-metric att">
+        <span class="metric-label">俯仰 Pitch</span>
+        <strong class="metric-value">{{ fmt(positionData.pitch, 2) }}<small>°</small></strong>
       </div>
-      <div class="pose-metric">
-        <span class="metric-label">YAW</span>
-        <strong class="metric-value">{{ positionData.yaw.toFixed(2) }}°</strong>
+      <div class="pose-metric att">
+        <span class="metric-label">偏航 Yaw</span>
+        <strong class="metric-value">{{ fmt(positionData.yaw, 2) }}<small>°</small></strong>
       </div>
     </div>
-
   </div>
 </template>
 
@@ -108,12 +157,14 @@ import { useConnectionStore } from '../../composables/useConnectionStore'
 export default {
   name: 'PosePanel',
   props: {
-    currentOdomTopic: {
-      type: String,
-      default: ''
-    }
+    currentOdomTopic: { type: String, default: '' },
+    availableOdomTopics: { type: Array, default: () => [] },
+    showRobotModel: { type: Boolean, default: false },
+    followFrame: { type: String, default: '' },
+    frameIds: { type: Array, default: () => [] }
   },
-  setup(props) {
+  emits: ['odom-topic-change', 'toggle-robot-model', 'toggle-follow', 'pose-update'],
+  setup(props, { emit }) {
     const rosClient = useRosClient()
     const connectionStore = useConnectionStore()
 
@@ -124,71 +175,80 @@ export default {
       roll: 0.0,
       pitch: 0.0,
       yaw: 0.0,
-      status: 'INACTIVE', // ACTIVE, INACTIVE, NO_DATA
+      speed: 0.0,
+      vz: 0.0,
+      hz: null,
+      status: 'INACTIVE',
       lastUpdate: null,
       sourceTopic: ''
     })
 
+    const cleanZero = (value, decimals = 2) => {
+      const n = Number(value) || 0
+      const threshold = 0.5 * Math.pow(10, -decimals)
+      return Math.abs(n) < threshold ? 0 : n
+    }
+    const fmt = (value, decimals = 2) => cleanZero(value, decimals).toFixed(decimals)
+
     const positionStatusClass = computed(() => {
-      switch (positionData.value.status) {
-        case 'ACTIVE':
-          return 'status-active'
-        case 'INACTIVE':
-          return 'status-inactive'
-        case 'NO_DATA':
-          return 'status-no-fix'
-        default:
-          return 'status-inactive'
+      if (positionData.value.status === 'ACTIVE') return 'status-active'
+      if (positionData.value.status === 'NO_DATA') return 'status-no-fix'
+      return 'status-inactive'
+    })
+
+    const statusBadgeText = computed(() => {
+      if (positionData.value.status === 'ACTIVE') {
+        return positionData.value.hz ? `${positionData.value.hz.toFixed(0)} Hz` : '实时'
       }
+      if (!props.currentOdomTopic) return '未绑定'
+      if (!connectionStore.isConnected) return '离线'
+      return '等待数据'
     })
 
     const positionStatusText = computed(() => {
-      switch (positionData.value.status) {
-        case 'ACTIVE':
-          return positionData.value.sourceTopic || '位置活跃'
-        case 'INACTIVE':
-          return '位置不活跃'
-        case 'NO_DATA':
-          return '无位置数据'
-        default:
-          return '位置未知状态'
-      }
+      if (positionData.value.status === 'ACTIVE') return positionData.value.sourceTopic || '位置活跃'
+      if (positionData.value.status === 'NO_DATA') return '等待位置数据'
+      return '位置未连接'
     })
 
     const subscriptions = []
+    let msgCount = 0
+    let rateWindowStart = Date.now()
+    let lastEmitAt = 0
 
     const toNumber = (value, fallback = 0) => {
       const number = Number(value)
       return Number.isFinite(number) ? number : fallback
     }
 
-    const extractPose = (message, type) => {
+    const extractPoseAndTwist = (message, type) => {
       if (type === 'nav_msgs/msg/Odometry') {
-        const pose = message.pose
-        const poseData = pose?.pose
         return {
-          position: poseData?.position,
-          orientation: poseData?.orientation
+          position: message.pose?.pose?.position,
+          orientation: message.pose?.pose?.orientation,
+          linear: message.twist?.twist?.linear
         }
       }
-
       if (type === 'geometry_msgs/msg/PoseStamped') {
-        const pose = message.pose
         return {
-          position: pose?.position,
-          orientation: pose?.orientation
+          position: message.pose?.position,
+          orientation: message.pose?.orientation,
+          linear: null
         }
       }
-
-      return { position: null, orientation: null }
+      return { position: null, orientation: null, linear: null }
     }
 
     const updatePositionFromMessage = (topic, type, message) => {
-      const { position, orientation } = extractPose(message, type)
+      const { position, orientation, linear } = extractPoseAndTwist(message, type)
+      if (!position) return
 
-      if (!position) {
-        console.warn('[PosePanel] Failed to parse pose from ' + topic, message)
-        return
+      const now = Date.now()
+      msgCount += 1
+      if (now - rateWindowStart >= 1000) {
+        positionData.value.hz = (msgCount * 1000) / (now - rateWindowStart)
+        msgCount = 0
+        rateWindowStart = now
       }
 
       positionData.value.x = toNumber(position.x)
@@ -197,6 +257,14 @@ export default {
       positionData.value.status = 'ACTIVE'
       positionData.value.lastUpdate = new Date()
       positionData.value.sourceTopic = topic
+
+      if (linear) {
+        const vx = toNumber(linear.x)
+        const vy = toNumber(linear.y)
+        const vz = toNumber(linear.z)
+        positionData.value.speed = Math.hypot(vx, vy)
+        positionData.value.vz = vz
+      }
 
       if (orientation) {
         const qx = toNumber(orientation.x)
@@ -218,28 +286,26 @@ export default {
         positionData.value.roll = roll * 180 / Math.PI
         positionData.value.pitch = pitch * 180 / Math.PI
         positionData.value.yaw = yaw * 180 / Math.PI
-      } else {
-        positionData.value.roll = 0.0
-        positionData.value.pitch = 0.0
-        positionData.value.yaw = 0.0
       }
 
-      if (!updatePositionFromMessage._lastLogTime || Date.now() - updatePositionFromMessage._lastLogTime > 5000) {
-        console.log('[PosePanel] ' + topic + ' position: (' + positionData.value.x.toFixed(3) + ', ' + positionData.value.y.toFixed(3) + ', ' + positionData.value.z.toFixed(3) + ')')
-        updatePositionFromMessage._lastLogTime = Date.now()
+      if (now - lastEmitAt > 200) {
+        lastEmitAt = now
+        emit('pose-update', {
+          x: positionData.value.x,
+          y: positionData.value.y,
+          z: positionData.value.z,
+          yaw: positionData.value.yaw
+        })
       }
     }
 
     const clearPositionSubscriptions = () => {
       subscriptions.forEach(({ topic, subscription }) => {
-        try {
-          rosClient.unsubscribe(subscription || topic)
-          console.log('[PosePanel] unsubscribed: ' + topic)
-        } catch (e) {
-          console.warn('[PosePanel] failed to unsubscribe ' + topic + ':', e)
-        }
+        try { rosClient.unsubscribe(subscription || topic) } catch { /* ignore */ }
       })
       subscriptions.length = 0
+      msgCount = 0
+      positionData.value.hz = null
     }
 
     const subscribeToPosition = () => {
@@ -247,45 +313,34 @@ export default {
         positionData.value.status = 'INACTIVE'
         return
       }
-
       const topic = props.currentOdomTopic || ''
       if (!topic) {
         positionData.value.status = 'NO_DATA'
         positionData.value.sourceTopic = ''
         return
       }
-
-      if (subscriptions.length > 0) {
-        return
-      }
-
-      console.log('[PosePanel] 订阅无人机 odom 位姿信息: ' + topic)
+      if (subscriptions.length > 0) return
 
       try {
         const type = 'nav_msgs/msg/Odometry'
         const subscription = rosClient.subscribe(topic, type, (message) => {
           updatePositionFromMessage(topic, type, message)
         })
-
         if (subscription) {
+          rateWindowStart = Date.now()
           subscriptions.push({ topic, subscription })
-          console.log('[PosePanel] subscribed: ' + topic)
         }
       } catch (error) {
         console.warn('[PosePanel] failed to subscribe ' + topic + ':', error)
       }
-
-      if (subscriptions.length === 0) {
-        positionData.value.status = 'NO_DATA'
-      }
+      if (subscriptions.length === 0) positionData.value.status = 'NO_DATA'
     }
 
     const stopConnectionWatch = watch(
       () => connectionStore.isConnected,
       (isConnected) => {
-        if (isConnected) {
-          subscribeToPosition()
-        } else {
+        if (isConnected) subscribeToPosition()
+        else {
           clearPositionSubscriptions()
           positionData.value.status = 'INACTIVE'
           positionData.value.sourceTopic = ''
@@ -305,21 +360,22 @@ export default {
     )
 
     onUnmounted(() => {
-      console.log('[PosePanel] 组件卸载 - 清理所有订阅')
       stopConnectionWatch()
       stopTopicWatch()
       clearPositionSubscriptions()
     })
 
+    // Strictly clamp to 000°–359° (fixes 360° flicker bug)
     const headingDeg = computed(() => {
       const normalized = ((Number(positionData.value.yaw) || 0) % 360 + 360) % 360
-      return String(Math.round(normalized)).padStart(3, '0')
+      const rounded = Math.round(normalized) % 360
+      return String(rounded).padStart(3, '0')
     })
 
     const horizonTransform = computed(() => {
       const roll = Math.max(-60, Math.min(60, Number(positionData.value.roll) || 0))
       const pitch = Math.max(-35, Math.min(35, Number(positionData.value.pitch) || 0))
-      return `rotate(${(-roll).toFixed(2)} 40 40) translate(0 ${(pitch * 0.9).toFixed(2)})`
+      return `rotate(${(-roll).toFixed(2)} 44 44) translate(0 ${(pitch * 0.9).toFixed(2)})`
     })
 
     const compassMarks = computed(() => {
@@ -347,126 +403,190 @@ export default {
       positionData,
       positionStatusClass,
       positionStatusText,
+      statusBadgeText,
       headingDeg,
       horizonTransform,
       compassMarks,
-      compassOffset
+      compassOffset,
+      fmt
     }
   }
 }
 </script>
 
 <style scoped>
-.position-panel {
-  padding: 2px 0;
-  font-size: 12px;
-  height: 100%;
+.pose-panel {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+  font-size: 12px;
 }
 
-.pose-metric-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+.pose-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
 }
 
-.pfd-strip {
+.section-title {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.rate-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--neutral-10);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.rate-pill.status-active {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.status-active .status-dot {
+  background: var(--success);
+  box-shadow: 0 0 6px var(--success-glow);
+}
+
+.status-no-fix .status-dot {
+  background: var(--warning);
+}
+
+.odom-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.odom-select {
+  flex: 1;
+  min-width: 0;
+}
+
+.quick-chip {
+  height: 30px;
+  padding: 0 8px;
+  flex: 0 0 auto;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.quick-chip:hover:not(:disabled) {
+  border-color: var(--accent-strong-30);
+  color: var(--text-primary);
+}
+
+.quick-chip.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-strong-30);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.quick-chip:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pfd-card {
   display: grid;
-  grid-template-columns: 76px minmax(0, 1fr);
+  grid-template-columns: 88px minmax(0, 1fr);
   gap: 10px;
   align-items: center;
-  padding: 8px 10px;
+  padding: 9px 10px;
   border-radius: 12px;
   background: var(--bg-elevated);
   border: 1px solid var(--border-muted);
 }
 
 .pfd-ball {
-  width: 76px;
-  height: 76px;
+  width: 88px;
+  height: 88px;
   display: block;
 }
 
-.pfd-sky {
-  fill: rgba(56, 189, 248, 0.34);
-}
+.pfd-sky { fill: rgba(56, 189, 248, 0.36); }
+.pfd-ground { fill: rgba(180, 118, 56, 0.38); }
+.pfd-horizon-line { stroke: #f8fafc; stroke-width: 1.5; opacity: 0.92; }
+.pfd-ladder { stroke: #f8fafc; stroke-width: 0.9; opacity: 0.55; }
+.pfd-roll-arc { fill: none; stroke: var(--text-muted); stroke-width: 0.9; opacity: 0.45; }
+.pfd-roll-mark { stroke: #fbbf24; stroke-width: 1.6; stroke-linecap: round; }
+.pfd-bezel { fill: none; stroke: var(--border-strong); stroke-width: 1.5; }
+.pfd-wings { fill: none; stroke: #fbbf24; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+.pfd-center-dot { fill: #fbbf24; }
 
-.pfd-ground {
-  fill: rgba(180, 120, 60, 0.34);
-}
-
-.pfd-horizon-line {
-  stroke: var(--text-primary);
-  stroke-width: 1.5;
-  opacity: 0.9;
-}
-
-.pfd-ladder {
-  stroke: var(--text-primary);
-  stroke-width: 0.9;
-  opacity: 0.5;
-}
-
-.pfd-bezel {
-  fill: none;
-  stroke: var(--border-strong);
-  stroke-width: 1.5;
-}
-
-.pfd-wings {
-  fill: none;
-  stroke: #fbbf24;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.pfd-center-dot {
-  fill: #fbbf24;
-}
-
-.compass-card {
+.pfd-right {
   display: flex;
   flex-direction: column;
   gap: 8px;
   min-width: 0;
 }
 
-.compass-readouts {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
+.flight-readout-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 10px;
 }
 
-.compass-kv {
+.flight-kv {
   display: flex;
   align-items: baseline;
-  gap: 5px;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
 }
 
-.compass-kv span {
+.flight-kv span {
   font-size: 10px;
-  font-weight: 600;
   color: var(--text-muted);
-  letter-spacing: 0.05em;
+  white-space: nowrap;
 }
 
-.compass-kv strong {
+.flight-kv strong {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.flight-kv small {
+  font-size: 9.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  margin-left: 1px;
 }
 
 .compass-tape-wrap {
   position: relative;
-  height: 30px;
+  height: 28px;
   border-radius: 7px;
   background: var(--bg-input);
-  border: 1px solid var(--border-muted);
+  border: 1px solid var(--border);
   overflow: hidden;
 }
 
@@ -480,7 +600,26 @@ export default {
   border-left: 4px solid transparent;
   border-right: 4px solid transparent;
   border-top: 5px solid var(--accent);
+  z-index: 3;
+}
+
+.compass-fade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 24px;
+  pointer-events: none;
   z-index: 2;
+}
+
+.compass-fade.left {
+  left: 0;
+  background: linear-gradient(90deg, var(--bg-input), transparent);
+}
+
+.compass-fade.right {
+  right: 0;
+  background: linear-gradient(270deg, var(--bg-input), transparent);
 }
 
 .compass-tape {
@@ -501,121 +640,64 @@ export default {
   font-weight: 600;
 }
 
+.pose-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
 .pose-metric {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 9px 10px;
-  border-radius: 10px;
+  gap: 3px;
+  padding: 7px 8px 7px 11px;
+  border-radius: 9px;
   background: var(--bg-elevated);
   border: 1px solid var(--border-muted);
   min-width: 0;
+  overflow: hidden;
 }
+
+.pose-metric::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2.5px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
+  opacity: 0.65;
+}
+
+.pose-metric.axis-x::before { background: var(--axis-x); }
+.pose-metric.axis-y::before { background: var(--axis-y); }
+.pose-metric.axis-z::before { background: var(--axis-z); }
+.pose-metric.att::before { background: var(--warning); opacity: 0.5; }
 
 .metric-label {
   color: var(--text-muted);
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 500;
-  letter-spacing: 0.05em;
+  white-space: nowrap;
 }
 
 .metric-value {
   color: var(--text-primary);
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.position-item,
-.info-item,
-.info-item.compact-item {
-  display: none;
-}
-
-.position-source {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 10px;
-  border-radius: 9px;
-  background: var(--neutral-05);
-  border: 1px solid var(--border-muted);
-  overflow: hidden;
-  color: var(--text-secondary);
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-}
-
-.position-source span:last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.info-row {
-  display: grid;
-  grid-template-columns: 42px 1fr;
-  gap: 8px;
-  align-items: center;
-  margin-bottom: 3px;
-}
-
-.label {
-  color: var(--text-secondary);
+.metric-value small {
+  font-size: 9.5px;
   font-weight: 500;
-  font-size: 11px;
-  text-align: right;
-}
-
-.value {
-  font-family: 'Cascadia Code', 'Fira Code', 'JetBrains Mono', 'Consolas', monospace;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  font-size: 12px;
-  color: var(--text-primary);
-  white-space: nowrap;
-}
-
-.accuracy-good {
-  color: var(--success);
-}
-
-.accuracy-medium {
-  color: var(--warning);
-}
-
-.accuracy-poor {
-  color: var(--danger);
-}
-
-.status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.status-active .status-dot {
-  background: var(--success);
-  box-shadow: 0 0 6px var(--success-glow);
-}
-
-.status-inactive .status-dot {
-  background: var(--text-muted);
-}
-
-.status-no-fix .status-dot {
-  background: var(--danger);
-  animation: blink 1s infinite;
-}
-
-@keyframes blink {
-  0%, 50% { opacity: 1; }
-  51%, 100% { opacity: 0.3; }
+  color: var(--text-muted);
+  margin-left: 1px;
 }
 </style>

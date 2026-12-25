@@ -1,60 +1,95 @@
 <template>
   <div class="settings-panel">
+    <!-- 1. Workspace Visual List -->
     <section class="settings-section">
       <div class="section-heading">
-        <h4>工作区</h4>
-        <span>{{ workspaceSuffix }}</span>
+        <h4>工作区配置</h4>
+        <span class="heading-badge">{{ workspaceSuffix }}</span>
       </div>
 
-      <div class="field-row">
-        <label for="workspace-name">保存为</label>
-        <div class="inline-actions">
-          <el-input
-            id="workspace-name"
-            v-model="configName"
-            class="config-select"
-            placeholder="例如 flight-01"
-            size="small"
+      <div class="workspace-list">
+        <div
+          v-for="file in configFiles"
+          :key="file"
+          class="workspace-item"
+          :class="{ active: currentLoadedName === file, selected: selectedConfigName === file }"
+          @click="loadWorkspaceByName(file)"
+        >
+          <span class="ws-dot" :class="{ on: currentLoadedName === file }" aria-hidden="true"></span>
+          <span class="ws-name" :title="file">{{ file }}</span>
+          <span v-if="currentLoadedName === file" class="ws-tag">当前</span>
+          <span v-if="file === defaultWorkspace" class="ws-lock" title="启动默认工作区，不可删除" aria-label="默认工作区">
+            <el-icon :size="12"><Lock /></el-icon>
+          </span>
+          <button
+            v-else
+            type="button"
+            class="ws-del-btn"
             :disabled="busy"
-            @keyup.enter="saveConfig"
-          />
-          <el-button size="small" type="primary" :disabled="busy || !configName.trim()" @click="saveConfig">保存</el-button>
+            title="删除工作区"
+            aria-label="删除工作区"
+            @click.stop="deleteWorkspaceByName(file)"
+          >
+            <el-icon :size="12"><Delete /></el-icon>
+          </button>
         </div>
+        <div v-if="!configFiles.length" class="workspace-empty">暂无已保存工作区</div>
       </div>
 
-      <div class="field-row">
-        <label>读取工作区</label>
-        <div class="inline-actions">
-          <el-select v-model="selectedConfigName" placeholder="选择工作区" size="small" class="config-select" :disabled="busy">
-            <el-option v-for="file in configFiles" :key="file" :label="file" :value="file" />
-          </el-select>
-          <el-button size="small" :disabled="busy || !selectedConfigName" @click="loadSelectedConfig">读取</el-button>
-          <el-button
-            size="small"
-            type="danger"
-            text
-            :disabled="busy || !selectedConfigName || selectedConfigName === defaultWorkspace"
-            :title="selectedConfigName === defaultWorkspace ? '启动工作区不可删除' : ''"
-            @click="deleteSelectedConfig"
-          >删除</el-button>
-        </div>
+      <div class="save-row">
+        <el-input
+          id="workspace-name"
+          v-model="configName"
+          placeholder="保存为新名称（如 flight-01）"
+          size="small"
+          :disabled="busy"
+          @keyup.enter="saveConfig"
+        />
+        <el-button size="small" type="primary" :disabled="busy || !configName.trim()" @click="saveConfig">
+          保存
+        </el-button>
       </div>
     </section>
 
+    <!-- 2. Appearance Visual Theme Cards + Accent -->
     <section class="settings-section">
       <div class="section-heading">
-        <h4>外观</h4>
-        <span>随工作区保存</span>
+        <h4>界面外观</h4>
+        <span class="heading-badge">随工作区保存</span>
       </div>
-      <div class="field-row">
-        <label>主题</label>
-        <el-select v-model="selectedTheme" size="small">
-          <el-option label="深色" value="dark" />
-          <el-option label="浅色" value="light" />
-        </el-select>
+
+      <div class="theme-cards" role="radiogroup" aria-label="界面主题">
+        <button
+          type="button"
+          class="theme-card dark-preview"
+          :class="{ active: selectedTheme === 'dark' }"
+          @click="selectedTheme = 'dark'"
+        >
+          <div class="preview-mini dark">
+            <span class="pm-rail"></span>
+            <span class="pm-body"></span>
+            <span class="pm-side"></span>
+          </div>
+          <span>深色工作台</span>
+        </button>
+
+        <button
+          type="button"
+          class="theme-card light-preview"
+          :class="{ active: selectedTheme === 'light' }"
+          @click="selectedTheme = 'light'"
+        >
+          <div class="preview-mini light">
+            <span class="pm-rail"></span>
+            <span class="pm-body"></span>
+            <span class="pm-side"></span>
+          </div>
+          <span>浅色工作室</span>
+        </button>
       </div>
-      <div class="field-row">
-        <label>强调色</label>
+
+      <div class="accent-row">
+        <span class="sub-label">强调色</span>
         <div class="accent-swatches" role="radiogroup" aria-label="强调色">
           <button
             v-for="preset in accentPresets"
@@ -70,46 +105,74 @@
             @click="chooseAccent(preset.id)"
           />
         </div>
+        <span class="accent-name">{{ activeAccentLabel }}</span>
       </div>
     </section>
 
+    <!-- 3. Flight Telemetry & Voice -->
     <section class="settings-section">
       <div class="section-heading">
-        <h4>当前工作区</h4>
-        <span>预览</span>
+        <h4>飞控遥测 · 语音</h4>
+        <span class="heading-badge">实时</span>
+      </div>
+      <div class="field-row" v-for="item in flightIndicators" :key="item.key">
+        <label>{{ item.label }}话题</label>
+        <el-select
+          :model-value="flightTopics[item.key]"
+          size="small"
+          clearable
+          filterable
+          placeholder="选择对应话题"
+          @visible-change="v => v && loadTopics()"
+          @update:model-value="name => setFlightTopic(item, name, telemetryTopics)"
+        >
+          <el-option
+            v-for="name in flightTopicOptions(item, telemetryTopics)"
+            :key="name"
+            :label="name"
+            :value="name"
+          />
+        </el-select>
+      </div>
+      <div class="field-row field-row--inline">
+        <label>状态语音告警</label>
+        <div class="switch-wrap">
+          <span v-if="!flightVoiceSupported" class="muted-note">不支持</span>
+          <el-switch v-model="flightVoiceEnabled" :disabled="!flightVoiceSupported" size="small" />
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Symmetric 2x3 Chinese Summary Grid -->
+    <section class="settings-section">
+      <div class="section-heading">
+        <h4>工作区摘要</h4>
+        <span class="heading-badge">实时快照</span>
       </div>
       <div class="summary-grid">
         <div class="summary-item">
-          <span class="summary-label">Fixed Frame</span>
+          <span class="summary-label">参考坐标系</span>
           <span class="summary-value">{{ configSummary.fixedFrame }}</span>
         </div>
         <div class="summary-item">
-          <span class="summary-label">Odom</span>
-          <span class="summary-value">{{ configSummary.odomTopic || '-' }}</span>
-        </div>
-        <div class="summary-item">
-          <span class="summary-label">PointCloud</span>
-          <span class="summary-value">{{ configSummary.pointCloudTopic || '-' }}</span>
-        </div>
-        <div class="summary-item">
-          <span class="summary-label">Display</span>
+          <span class="summary-label">显示图层</span>
           <span class="summary-value">{{ displayCount }} 项</span>
         </div>
         <div class="summary-item">
-          <span class="summary-label">Grid / Axes</span>
+          <span class="summary-label">定位话题</span>
+          <span class="summary-value" :title="configSummary.odomTopic">{{ configSummary.odomTopic || '未绑定' }}</span>
+        </div>
+        <div class="summary-item">
+          <span class="summary-label">激活点云</span>
+          <span class="summary-value" :title="configSummary.pointCloudTopic">{{ configSummary.pointCloudTopic || '无' }}</span>
+        </div>
+        <div class="summary-item">
+          <span class="summary-label">场景辅助</span>
           <span class="summary-value">{{ sceneSummary }}</span>
         </div>
         <div class="summary-item">
-          <span class="summary-label">View</span>
-          <span class="summary-value">{{ configSummary.viewPreset }}</span>
-        </div>
-        <div class="summary-item summary-item--wide">
-          <span class="summary-label">Layout</span>
-          <span class="summary-value">{{ layoutSummary }}</span>
-        </div>
-        <div class="summary-item">
-          <span class="summary-label">Theme</span>
-          <span class="summary-value">{{ selectedTheme === 'light' ? '浅色' : '深色' }}</span>
+          <span class="summary-label">视角与主题</span>
+          <span class="summary-value">{{ viewLabel }} · {{ selectedTheme === 'light' ? '浅色' : '深色' }}</span>
         </div>
       </div>
     </section>
@@ -118,25 +181,32 @@
 
 <script>
 import { computed, inject, nextTick, onMounted, ref, watch } from 'vue'
+import { Delete, Lock } from '@element-plus/icons-vue'
 import { useConfigStatusStore } from '../../composables/useConfigStatusStore'
+import { useConnectionStore } from '../../composables/useConnectionStore'
 import { configApi } from '../../services/api'
 import { systemMessage } from '../../composables/useSystemMessage'
+import {
+  flightIndicators,
+  flightTopics,
+  flightTopicOptions,
+  flightVoiceEnabled,
+  flightVoiceSupported,
+  setFlightTopic
+} from '../../composables/flightTelemetryTopics'
 import {
   defaultWorkspace, forgetConfig, normalizeConfigName, rememberConfig, workspaceStem, workspaceSuffix
 } from '../../utils/startupConfig'
 import { ACCENT_PRESETS, applyAccent, getSavedAccent } from '../../utils/accentTheme.js'
 
+const VIEW_LABELS = { top: '俯视', side: '侧视', iso: '等距' }
+
 export default {
   name: 'SettingsPanel',
+  components: { Delete, Lock },
   props: {
-    settingsSnapshot: {
-      type: Object,
-      default: () => ({})
-    },
-    displaySnapshot: {
-      type: Array,
-      default: () => []
-    }
+    settingsSnapshot: { type: Object, default: () => ({}) },
+    displaySnapshot: { type: Array, default: () => [] }
   },
   emits: [
     'odom-topic-change',
@@ -149,34 +219,30 @@ export default {
   ],
   setup(props, { emit }) {
     const configStatusStore = useConfigStatusStore()
+    const connectionStore = useConnectionStore()
     const startup = inject('startupWorkspace')
     const configName = ref('')
     const selectedConfigName = ref('')
     const configFiles = ref([])
     const busy = ref(false)
+    const telemetryTopics = ref([])
+
+    const currentLoadedName = computed(() => configStatusStore.currentConfigName || '')
 
     const configSummary = computed(() => ({
       fixedFrame: props.settingsSnapshot.fixedFrame || 'map',
       odomTopic: props.settingsSnapshot.position?.odomTopic || '',
       pointCloudTopic: props.displaySnapshot
         .filter(d => d.visible && d.messageType.endsWith('/PointCloud2'))
-        .map(d => d.name).join(', '),
+        .map(d => d.name.split('/').pop()).join(', '),
       viewPreset: props.settingsSnapshot.scene?.viewPreset || 'iso'
     }))
 
+    const viewLabel = computed(() => VIEW_LABELS[configSummary.value.viewPreset] || configSummary.value.viewPreset)
+
     const sceneSummary = computed(() => {
       const scene = props.settingsSnapshot.scene || {}
-      const grid = scene.showGrid !== false ? '网格开' : '网格关'
-      const axes = scene.showAxes !== false ? '坐标轴开' : '坐标轴关'
-      return `${grid} / ${axes}`
-    })
-
-    const layoutSummary = computed(() => {
-      const sceneWidth = props.settingsSnapshot.layout?.sceneWidth || 68
-      const panelCount = Object.keys(props.settingsSnapshot.layout?.panelHeights || {}).length
-      const collapsedCount = Object.values(props.settingsSnapshot.layout?.collapsedPanels || {})
-        .filter(Boolean).length
-      return `点云 ${Math.round(sceneWidth)}% / 高度 ${panelCount || 5} 项 / 折叠 ${collapsedCount} 项`
+      return `${scene.showGrid !== false ? '网格开' : '网格关'} / ${scene.showAxes !== false ? '轴开' : '轴关'}`
     })
 
     const selectedTheme = computed({
@@ -187,6 +253,9 @@ export default {
       }
     })
     const selectedAccent = ref(getSavedAccent())
+    const activeAccentLabel = computed(() =>
+      ACCENT_PRESETS.find(p => p.id === selectedAccent.value)?.label || ''
+    )
     const chooseAccent = (id) => {
       selectedAccent.value = applyAccent(id, selectedTheme.value)
     }
@@ -204,6 +273,16 @@ export default {
       { deep: true, immediate: true }
     )
 
+    const loadTopics = async () => {
+      if (!connectionStore.isConnected) return
+      try {
+        const list = await connectionStore.getTopics()
+        telemetryTopics.value = (list || [])
+          .filter(t => t?.name)
+          .map(t => ({ name: t.name, messageType: t.message_type || t.messageType || 'unknown' }))
+      } catch { /* ignore */ }
+    }
+
     const loadConfigFiles = async () => {
       try {
         configFiles.value = await configApi.listConfigs()
@@ -215,7 +294,6 @@ export default {
     const applyConfig = (cfg) => {
       emit('fixed-frame-change', cfg.fixedFrame || 'map')
       emit('follow-frame-change', cfg.followFrame || '')
-
       emit('settings-update', {
         type: 'scene',
         source: 'config',
@@ -224,19 +302,16 @@ export default {
         viewPreset: cfg.scene?.viewPreset || 'iso',
         camera: cfg.scene?.camera || null
       })
-
       emit('settings-update', {
         type: 'layout',
         sceneWidth: cfg.layout?.sceneWidth || 68,
         panelHeights: cfg.layout?.panelHeights || null,
         collapsedPanels: cfg.layout?.collapsedPanels || null
       })
-
       emit('settings-update', {
         type: 'appearance',
         theme: cfg.appearance?.theme || 'dark'
       })
-
       emit('settings-update', {
         type: 'video',
         video: cfg.video || {
@@ -245,12 +320,10 @@ export default {
           layout: { x: null, y: null, width: 360, height: 240 }
         }
       })
-
       emit('settings-update', {
         type: 'goal',
         goal: cfg.goal || { x: 0, y: 0, z: 0 }
       })
-
       const position = cfg.position || {}
       emit('odom-topic-change', typeof position.odomTopic === 'string' ? position.odomTopic : '')
       emit('settings-update', {
@@ -263,15 +336,9 @@ export default {
     }
 
     const validateConfig = (config) => {
-      if (!config || typeof config !== 'object' || Array.isArray(config)) {
-        throw new Error('配置主体必须是对象')
-      }
-      if (typeof config.fixedFrame !== 'string' || !config.fixedFrame.trim()) {
-        throw new Error('Fixed Frame 不能为空')
-      }
-      if (!Array.isArray(config.displays)) {
-        throw new Error('Displays 必须是数组')
-      }
+      if (!config || typeof config !== 'object' || Array.isArray(config)) throw new Error('配置主体必须是对象')
+      if (typeof config.fixedFrame !== 'string' || !config.fixedFrame.trim()) throw new Error('Fixed Frame 不能为空')
+      if (!Array.isArray(config.displays)) throw new Error('Displays 必须是数组')
       config.displays.forEach((display, index) => {
         if (!display || typeof display.name !== 'string' || typeof display.messageType !== 'string') {
           throw new Error(`第 ${index + 1} 个 Display 格式无效`)
@@ -287,7 +354,6 @@ export default {
         busy.value = true
         emit('capture-scene-state')
         await nextTick()
-        // Freeze this snapshot; edits made while the request runs must stay dirty.
         const config = JSON.parse(JSON.stringify(validateConfig(buildConfig())))
         const result = await configApi.saveConfig(name, config)
         configName.value = workspaceStem(name)
@@ -304,12 +370,13 @@ export default {
       }
     }
 
-    const openWorkspace = async (initial = null) => {
+    const openWorkspace = async (initial = null, targetName = '') => {
       if (busy.value) return
       busy.value = true
       try {
         if (initial?.error) throw initial.error
-        const data = initial?.data ?? await configApi.getConfig(selectedConfigName.value)
+        const nameToLoad = targetName || selectedConfigName.value
+        const data = initial?.data ?? await configApi.getConfig(nameToLoad)
         const config = validateConfig(data.config)
         applyConfig(config)
         selectedConfigName.value = data.name
@@ -318,7 +385,7 @@ export default {
         configStatusStore.markLoaded(data.name, buildConfig(), data.modified_at)
         if (!initial) {
           rememberConfig(data.name)
-          systemMessage.success(`工作区已读取: ${data.name}`)
+          systemMessage.success(`已切换工作区: ${data.name}`)
         }
       } catch (error) {
         systemMessage.fromError(error, '读取工作区失败')
@@ -327,8 +394,12 @@ export default {
       }
     }
 
-    const deleteSelectedConfig = async () => {
-      const name = selectedConfigName.value
+    const loadWorkspaceByName = (file) => {
+      selectedConfigName.value = file
+      openWorkspace(null, file)
+    }
+
+    const deleteWorkspaceByName = async (name) => {
       if (busy.value || !name || name === defaultWorkspace) return
       busy.value = true
       try {
@@ -336,8 +407,8 @@ export default {
         forgetConfig(name)
         configStatusStore.markDeleted(name)
         configFiles.value = configFiles.value.filter(file => file !== name)
-        selectedConfigName.value = ''
-        systemMessage.success(`工作区已删除: ${name}`)
+        if (selectedConfigName.value === name) selectedConfigName.value = ''
+        systemMessage.success(`已删除工作区: ${name}`)
       } catch (error) {
         systemMessage.fromError(error, '删除工作区失败')
       } finally {
@@ -356,18 +427,28 @@ export default {
       busy,
       configName,
       selectedConfigName,
+      currentLoadedName,
       configFiles,
       configSummary,
+      viewLabel,
       sceneSummary,
-      layoutSummary,
       selectedTheme,
       accentPresets: ACCENT_PRESETS,
       selectedAccent,
+      activeAccentLabel,
       chooseAccent,
       displayCount,
+      telemetryTopics,
+      flightIndicators,
+      flightTopics,
+      flightTopicOptions,
+      flightVoiceEnabled,
+      flightVoiceSupported,
+      setFlightTopic,
+      loadTopics,
       saveConfig,
-      loadSelectedConfig: () => openWorkspace(),
-      deleteSelectedConfig
+      loadWorkspaceByName,
+      deleteWorkspaceByName
     }
   }
 }
@@ -375,76 +456,238 @@ export default {
 
 <style scoped>
 .settings-panel {
-  height: 100%;
-  overflow-y: auto;
-  padding: 2px 0;
-  background: transparent;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  padding: 2px 0;
 }
 
 .settings-section {
   border: 1px solid var(--border-muted);
   background: var(--bg-elevated);
-  border-radius: 10px;
-  padding: 12px;
+  border-radius: 12px;
+  padding: 11px 12px;
+  display: grid;
+  gap: 9px;
 }
 
 .section-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 10px;
 }
 
 .section-heading h4 {
   margin: 0;
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 650;
   color: var(--text-primary);
 }
 
-.section-heading span {
+.heading-badge {
   color: var(--text-muted);
-  font-size: 10.5px;
-  padding: 2px 7px;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  padding: 1px 7px;
   border-radius: 999px;
   background: var(--neutral-05);
   border: 1px solid var(--border-muted);
 }
 
-.field-row {
+/* Workspace List */
+.workspace-list {
   display: grid;
-  gap: 6px;
-  margin-bottom: 10px;
+  gap: 4px;
+  max-height: 150px;
+  overflow-y: auto;
 }
 
-.field-row:last-child {
-  margin-bottom: 0;
+.workspace-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 9px;
+  border-radius: 8px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-muted);
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
 }
 
-.field-row label {
-  color: var(--text-secondary);
+.workspace-item:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+}
+
+.workspace-item.active {
+  border-color: var(--accent-strong-30);
+  background: color-mix(in srgb, var(--accent-soft) 60%, transparent);
+}
+
+.ws-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--neutral-20);
+  flex: 0 0 auto;
+}
+
+.ws-dot.on {
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.ws-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
   font-size: 11.5px;
+  color: var(--text-primary);
 }
 
-.inline-actions {
+.ws-tag {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.ws-lock {
+  color: var(--text-muted);
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+}
+
+.ws-del-btn {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.ws-del-btn:hover:not(:disabled) {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.workspace-empty {
+  text-align: center;
+  padding: 14px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.save-row {
   display: flex;
   gap: 6px;
-  flex-wrap: wrap;
+}
+
+/* Theme Cards */
+.theme-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.theme-card {
+  display: grid;
+  gap: 6px;
+  padding: 7px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.theme-card:hover {
+  border-color: var(--border-strong);
+}
+
+.theme-card.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.preview-mini {
+  height: 36px;
+  border-radius: 6px;
+  padding: 4px;
+  display: grid;
+  grid-template-columns: 7px 1fr 16px;
+  gap: 3px;
+}
+
+.preview-mini.dark {
+  background: #0b0f17;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.preview-mini.dark .pm-rail,
+.preview-mini.dark .pm-side {
+  background: #1a2234;
+  border-radius: 2px;
+}
+
+.preview-mini.dark .pm-body {
+  background: #111827;
+  border-radius: 2px;
+}
+
+.preview-mini.light {
+  background: #dfe6ef;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+}
+
+.preview-mini.light .pm-rail,
+.preview-mini.light .pm-side {
+  background: #ffffff;
+  border-radius: 2px;
+}
+
+.preview-mini.light .pm-body {
+  background: #edf2f7;
+  border-radius: 2px;
+}
+
+.accent-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sub-label {
+  font-size: 11.5px;
+  color: var(--text-secondary);
 }
 
 .accent-swatches {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 2px 0;
+  gap: 9px;
 }
 
 .accent-swatch {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   border: 2px solid transparent;
   background: var(--swatch);
@@ -453,39 +696,56 @@ export default {
   transition: transform 0.14s ease, box-shadow 0.14s ease;
 }
 
-.accent-swatch:hover {
-  transform: scale(1.1);
-}
-
+.accent-swatch:hover { transform: scale(1.12); }
 .accent-swatch.active {
-  box-shadow: 0 0 0 2px var(--bg-panel), 0 0 0 4px var(--swatch);
+  box-shadow: 0 0 0 2px var(--bg-elevated), 0 0 0 4px var(--swatch);
 }
 
-.config-select {
-  flex: 1;
-  min-width: 140px;
+.accent-name {
+  font-size: 11px;
+  color: var(--text-muted);
+  min-width: 28px;
+  text-align: right;
 }
 
-.summary-grid {
+/* Telemetry rows */
+.field-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+
+.field-row label {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.field-row--inline {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+
+.switch-wrap {
+  display: flex;
+  align-items: center;
   gap: 6px;
 }
 
-@container sidebar (min-width: 420px) {
-  .summary-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.muted-note {
+  font-size: 11px;
+  color: var(--text-muted);
+}
 
-  .summary-item--wide {
-    grid-column: 1 / -1;
-  }
+/* Symmetric 2x3 Summary Grid */
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
 }
 
 .summary-item {
   display: grid;
-  gap: 3px;
-  padding: 8px 10px;
+  gap: 2px;
+  padding: 8px 9px;
   background: var(--bg-input);
   border: 1px solid var(--border-muted);
   border-radius: 8px;
@@ -494,29 +754,16 @@ export default {
 
 .summary-label {
   color: var(--text-muted);
-  font-size: 10.5px;
+  font-size: 10px;
 }
 
 .summary-value {
   color: var(--text-primary);
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 11px;
+  font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-:deep(.el-select .el-input__wrapper),
-:deep(.el-input__wrapper) {
-  background-color: var(--bg-input) !important;
-  border-color: var(--border) !important;
-}
-
-:deep(.el-input__inner) {
-  color: var(--text-primary) !important;
-}
-
-:deep(.el-button) {
-  border-color: var(--border) !important;
 }
 </style>
