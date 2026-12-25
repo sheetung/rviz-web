@@ -51,9 +51,9 @@ rosbag play --wait-for-subscribers -d 2 recording.bag --topics /laserMapping/clo
 
 ## 验收与边界
 
-- [第二阶段](backend-v2-stage2.md)：点云、里程计、TF、激光、路径、Marker、栅格、动态字段。
-- [第三阶段](backend-v2-stage3.md)：实际模拟接收器检查控制消息、资源释放和浏览器重连。
-- [第四阶段](backend-v2-stage4.md)：本地启动、配置兼容和源码包。
+- [第二阶段](history/backend-v2-stage2.md)：点云、里程计、TF、激光、路径、Marker、栅格、动态字段。
+- [第三阶段](history/backend-v2-stage3.md)：实际模拟接收器检查控制消息、资源释放和浏览器重连。
+- [第四阶段](history/backend-v2-stage4.md)：本地启动、配置兼容和源码包。
 
 先检查话题发现与坐标系，再用隔离测试话题验证控制；不要把“提交到 ROS”当作机器人执行确认。真实跨机器 ROS 网络和实飞仍需单独验收。
 

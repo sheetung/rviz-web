@@ -1,5 +1,7 @@
 # 后端 v2 第三阶段：控制与恢复
 
+> 历史记录，保留当时的路径、命令与验证结果。当前请参阅[架构说明](../architecture.md)和[部署指南](../deployment.md)。
+
 版本：`2.0.0-dev.3`。验证日期：2026-09-16。
 
 ## 已交付
@@ -68,7 +70,7 @@ backend/management/.venv/bin/python backend/tests/control_smoke.py \
 
 fixture 的第一个参数是 late-flag 路径，标准输出重定向到 capture 文件。浏览器测试还需要 display_fixture、代理到测试原生端口的 Vite preview，以及环境变量 `CONTROL_CAPTURE`、`NATIVE_BINARY`、`NATIVE_PORT`、`PLAYWRIGHT_MODULE` 和 `CHROMIUM_PATH`。浏览器脚本自行启动、停止和重启该原生进程。
 
-浏览器截图：[ROS 1](validation/backend-v2-stage3-ros1.png)、[ROS 2](validation/backend-v2-stage3-ros2.png)。
+浏览器截图：[ROS 1](../validation/backend-v2-stage3-ros1.png)、[ROS 2](../validation/backend-v2-stage3-ros2.png)。
 
 ## 尚未覆盖
 

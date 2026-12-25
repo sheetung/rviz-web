@@ -1,6 +1,8 @@
 # 后端 v2：ROS 原生接入与通信演进
 
-状态：阶段 0 / 1 已完成，阶段 2 显示、阶段 3 控制/恢复与阶段 4 本地部署已实现，第五阶段共享处理与诊断已实现并完成 ROS2 短时验收；Docker 搁置；本地启动和网页固定使用 v2，旧 Python ROS 实现已移除。支持 ROS 1 / ROS 2 分别构建；C++ 接入 ROS，FastAPI 管理配置与视频。构建、协议和验证说明见 [backend/README.md](../backend/README.md)。
+> 历史记录，保留当时的路径、命令与验证结果。当前请参阅[架构说明](../architecture.md)和[部署指南](../deployment.md)。
+
+状态：阶段 0 / 1 已完成，阶段 2 显示、阶段 3 控制/恢复与阶段 4 本地部署已实现，第五阶段共享处理与诊断已实现并完成 ROS2 短时验收；Docker 搁置；本地启动和网页固定使用 v2，旧 Python ROS 实现已移除。支持 ROS 1 / ROS 2 分别构建；C++ 接入 ROS，FastAPI 管理配置与视频。构建、协议和验证说明见 [backend/README.md](../../backend/README.md)。
 
 ## 当前实现核查
 
@@ -106,7 +108,7 @@ v1 历史实现可通过 Git 查看；本地启动已固定使用 v2，不提供
 
 ## 性能验收
 
-ROS 2 地图对比与压力测试结果已记录在 [性能报告](ros2-v1-v2-map-benchmark.md)，包含默认 DDS、SHM 对照、浏览器和临时分片诊断构建。
+ROS 2 地图对比与压力测试结果已记录在 [性能报告](../ros2-v1-v2-map-benchmark.md)，包含默认 DDS、SHM 对照、浏览器和临时分片诊断构建。
 
 复用 `docs/ros2-bag-benchmark.md` 的数据与方法，补上真实浏览器和 ROS 1 测试。历史基准中大点云在直接 rclpy 订阅时也出现低于发布频率的接收，不能预先归因于 WebSocket 或 Python 转换。
 

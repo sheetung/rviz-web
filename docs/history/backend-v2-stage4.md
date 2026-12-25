@@ -1,12 +1,14 @@
 # 后端 v2 第四阶段：本地部署与源码包
 
+> 历史记录，保留当时的路径、命令与验证结果。当前请参阅[架构说明](../architecture.md)和[部署指南](../deployment.md)。
+
 范围：ROS 1 / ROS 2 本地部署、配置兼容、源码发布包和回退。**Docker 部署按当前要求搁置，不提供 Docker 部署方法**；旧 Dockerfile / Compose 文件已在后续目录清理中移除。
 
 ## 本地部署
 
 只需安装所选 ROS 环境的依赖。脚本从 `ROS_SETUP_PATHS` 加载并识别版本。
 
-需要 Linux、C++17、CMake、Boost.System、JsonCpp、对应 ROS 的 C++ 开发包、Python 3.10–3.12、FFmpeg。Node / npm 版本由仓库固定，安装脚本负责检查。ROS 消息开发依赖见 [原生构建说明](../backend/README.md#构建)。
+需要 Linux、C++17、CMake、Boost.System、JsonCpp、对应 ROS 的 C++ 开发包、Python 3.10–3.12、FFmpeg。Node / npm 版本由仓库固定，安装脚本负责检查。ROS 消息开发依赖见 [原生构建说明](../../backend/README.md#构建)。
 
 ```bash
 ./start.sh init         # 选择 ROS 1 或 ROS 2

@@ -1,14 +1,14 @@
-# 原生 ROS 后端 v2 · 第五阶段（性能与诊断）
+# CloudTrace 后端
 
-C++17 直接使用 roscpp / rclcpp，FastAPI 独立管理配置和视频。当前正式入口使用 v2，已补齐显示、控制发布和连接恢复；旧 Python ROS 后端已移除。
+原生服务使用 roscpp 或 rclcpp，负责 ROS 数据和控制。`management/` 是独立的 FastAPI 服务，负责工作区、视频与系统状态。参阅[架构](../docs/architecture.md)和[部署](../docs/deployment.md)。
 
-## 已实现
+## 服务能力
 
 - ROS 1 / ROS 2 分别构建，健康检查、能力发现、话题发现、订阅与退订。
 - `sensor_msgs/msg/PointCloud2`：复用 RVPC 二进制封装，保留字段、原始字节、行填充、帧名和时间戳。
 - `nav_msgs/msg/Odometry`：JSON，包含 pose、twist、协方差。
 - 请求 ID、成功/失败确认、心跳、客户端订阅隔离；断线后由前端恢复订阅。
-- 控制响应与数据使用独立有界队列。数据队列按话题保留最新帧；退订清除待发送数据。
+- 控制响应与数据使用独立有界队列。普通数据按话题保留最新帧，增量点云有单独的突发队列；退订清除待发送数据。
 - TF / 静态 TF、LaserScan、Path、Marker / MarkerArray、OccupancyGrid；复用现有 Three.js 显示。
 - ROS2 使用 C++ introspection 动态解码已安装工作空间消息，ROS1 使用 ShapeShifter 与发布者消息定义动态解码；数值曲线支持嵌套字段和数组统计。
 - `/tf_static` 常驻订阅并合并多个发布者的边；客户端重连可恢复快照。Marker 发送独立显示快照，保留原始消息字段用于曲线。
@@ -70,7 +70,7 @@ npm run dev
 
 也可运行 `backend/scripts/start-native.sh`，它会读取根目录的 `.env` 并加载 ROS 环境。直接运行二进制时需自行加载环境。
 
-网页使用同源的 `/ws/v2/ros` 与 `/api/v2/ros/*` 连接原生服务，配置与视频交给管理服务。开发模式只监听本机。普通模式的网络范围见[设备配置](../docs/usage.md#启动)。
+网页使用同源的 `/ws/v2/ros` 与 `/api/v2/ros/*` 连接原生服务，配置与视频交给管理服务。开发模式只监听本机。普通模式的网络范围见[设备配置](../docs/deployment.md)。
 
 - `ROS_SUBSCRIBE_TOPIC_ALLOWLIST`：默认 `*`；逗号分隔的 glob，空值拒绝全部。
 - `ROS_PUBLISH_TOPIC_ALLOWLIST`：默认禁止发布。仅在需要时填写允许发布的话题，权限面向所有可访问的客户端。
@@ -94,7 +94,7 @@ WebSocket `/ws/v2/ros` 首条应用消息是 `{"version":2,"event":"hello","capa
 {"version":2,"id":"subscribe-1","ok":true,"result":{"topic":"/points"}}
 ```
 
-方法：`ping`、`capabilities`、`topics.list`、`topics.subscribe`、`topics.unsubscribe`、`session.stats`、`streams.stats`。退订 params 仅需 topic。失败返回同一 id、`ok:false` 和 `error.code/message`。
+方法：`ping`、`capabilities`、`topics.list`、`topics.subscribe`、`topics.unsubscribe`、`topics.advertise`、`topics.publish`、`topics.unadvertise`、`session.stats`、`streams.stats`。退订 params 仅需 topic。失败返回同一 id、`ok:false` 和 `error.code/message`。
 
 Odometry 数据为 `{"version":2,"event":"topic.message","topic":"/odom","type":"nav_msgs/msg/Odometry","msg":{...}}`。PointCloud2 为 RVPC 二进制帧，元数据携带 `version:2`，兼容现有前端解码器。
 
@@ -110,15 +110,9 @@ ROS2 PointCloud2 默认只保留最新帧。同一话题、类型和请求 QoS �
 
 单帧上限 16 MiB，单请求上限 64 KiB，每连接最多 32 个订阅、每秒 60 个请求。控制队列最多 32 条 / 1 MiB，数据队列最多 8 个话题 / 32 MiB，另有一条正在发送的帧。默认每个话题只保留最新帧；PointCloud2 订阅设置 `incremental: true` 后，每个话题按顺序缓存最多 32 帧，仍受数据队列总字节数限制。发送超过 2 秒或控制队列满时关闭连接；`session.stats` 提供队列统计。
 
-## 验证与测试数据
+## 实时验证
 
-已在 Ubuntu 22.04 上验证 ROS 2 Humble 和 ROS 1 roscpp 1.15.14（Ubuntu ROS 包，独立 Master）。ROS 1 官方 Noetic 完整部署镜像仍需目标环境复验。
-
-两种 ROS 的实际发布/订阅检查覆盖：话题发现、点云精确字节及额外 intensity 字段、行填充、时间戳、里程计值、确认响应、退订、重连、双客户端隔离和来源拒绝。协议单元测试覆盖队列替换、控制优先级、容量限制、退订竞态标志及二进制封装。
-
-两种 ROS 均通过 Chromium 页面联调：实际显示两个测试点，位姿面板显示 `(1.250, -2.500, 3.000)`，无页面错误。管理服务回归为 129 项测试及 26 项子测试通过；前端 22 个测试文件、lint 和生产构建通过。
-
-复现时在隔离 ROS 环境中，分别运行原生服务、`backend/build/ros2/ros_fixture` 和：
+请在隔离 ROS 环境中，分别运行原生服务、`backend/build/ros2/ros_fixture` 和：
 
 ```bash
 backend/management/.venv/bin/python backend/tests/smoke.py \
@@ -129,26 +123,30 @@ ROS 1 改用 ros1 产物与 `--middleware ros1`。ROS 2 可用独立 `ROS_DOMAIN
 
 白名单验证：服务设置 `ROS_SUBSCRIBE_TOPIC_ALLOWLIST='/v2_test/*,/tf'`，smoke 命令追加 `--denied-topic /forbidden`；两种 ROS 均已验证拒绝订阅且不创建订阅资源。
 
-## 第二阶段验证与边界
+## 诊断与限制
 
-详见 [第二阶段验收记录](../docs/backend-v2-stage2.md)，含两套 ROS 的实时发布器、消息验证、浏览器测试及自定义消息测试说明。
+动态消息限制：单条序列化输入 / 输出最多 16 MiB、最多 100 万字段值、嵌套深度 32；ROS1 消息定义最多 1 MiB。非有限浮点数传为 null。Marker 缓存每订阅最多 2048 项 / 8 MiB，TF 最多 1024 个子坐标系 / 8 MiB。达到转换限制的消息跳过并计入转换错误。相同请求共享编码和快照，每个进程最多 64 个共享流、64 MiB 快照。最后一个订阅者离开时释放普通订阅。静态 TF 常驻。
 
-第三阶段已实现目标/初始位姿/Twist 发布、本地提交确认与连接恢复，详见 [第三阶段验收记录](../docs/backend-v2-stage3.md)。第四阶段的本地部署、源码发布包与回退见 [部署说明](../docs/backend-v2-stage4.md)；Docker 已搁置。图像等动态消息可读取字段，但本阶段未增加专用图像二进制协议。OccupancyGrid 当前为标准 JSON 数组，点云仍为 RVPC。
+```bash
+curl --noproxy '*' http://127.0.0.1:3000/api/v2/ros/metrics
+```
 
-动态消息限制：单条序列化输入 / 输出最多 16 MiB、最多 100 万字段值、嵌套深度 32；ROS1 消息定义最多 1 MiB。非有限浮点数传为 null。Marker 缓存每订阅最多 2048 项 / 8 MiB，TF 最多 1024 个子坐标系 / 8 MiB。达到转换限制的消息跳过并计入转换错误；第五阶段通过 `topic.error` 和诊断接口暴露转换错误，前端尚无专用错误界面。
+也可直接访问原生端口 8082。WebSocket 提供 `streams.stats`，返回同样的流统计及点云处理配置；原有 `session.stats` 提供当前客户端的队列与发送统计。
 
-第五阶段已将相同话题、类型和请求 QoS 的普通订阅与编码共享；每客户端发送队列仍隔离，`/tf_static` 保留共享常驻订阅。ROS1 话题发现仍同步访问 Master。ROS2 本机地图性能、压力及停读客户端测试见 [性能报告](../docs/ros2-v1-v2-map-benchmark.md)。第二阶段没有重跑完整极限基准，真实网络、ROS1 性能和小时级稳定性仍未验证。
+| 字段 | 含义 |
+| --- | --- |
+| received / encoded / throttled | 交给共享流的 ROS 回调数、成功编码数、主动限频数 |
+| received_hz_average | 该共享流创建以来的平均回调频率，不是源发布频率 |
+| encoded_bytes / encoded_bytes_per_second_average | 编码产物累计字节及平均速率，计一次共享编码，不是全部客户端网络流量 |
+| conversion_ms_average / conversion_ms_max | 转换、可选过滤与编码时间；不含被限频跳过的样本 |
+| conversion_errors / last_error | 累计转换错误与最近错误原因 |
+| last_received_age_ms | 距最近回调经过的单调时钟时间，不是跨机器端到端延迟 |
+| clients / snapshot_cached | 共享流客户端数、是否保留快照 |
+| session.stats.queue | 排队字节/消息数、替换/容量淘汰/超大帧计数、按话题丢帧及待发字节 |
+| session.stats.sent | 当前订阅话题已完成 WebSocket 写入的帧数和字节数，不等同于浏览器已渲染 |
 
-## 第五阶段
+会话每话题计数在退订后移除；共享流统计在最后一个客户端离开后移除。正在写入的单帧不计入队列字节。
 
-相同请求共享订阅和不可变编码帧；新增 `/api/v2/ros/metrics`、`streams.stats` 和会话队列/发送统计。转换错误通过限频的 `topic.error` 及指标公开。点云可通过环境变量选择限频、裁剪与保留原始字段的体素采样，默认关闭，无需前端改动。
+转换失败会产生 `topic.error` 事件，带 `topic`、`error.code`、`error.message`；区分 `conversion_limit` 与 `conversion_failed`。每共享流最多每秒发送一条错误事件，但计数保留全部失败。错误使用有界数据通道，可被更新的数据覆盖，不挤占控制确认队列。可通过上述诊断接口查看。
 
-配置、资源限制、测试命令及验证边界见 [第五阶段说明](../docs/backend-v2-stage5.md)。
-
-## 目录与升级
-
-C++ 后端位于 `backend/`；ROS1/ROS2 实现与专属解码位于 `src/adapters/`，公共接口位于 `include/rvizweb/`。FastAPI 管理服务放在同一目录下的 `management/`，只处理配置、视频与系统状态，不加载 ROS Python，不提供旧 ROS HTTP/WebSocket 路由。前端只保留原生协议。
-
-从旧部署切换时先备份 `.env` 和 `workspaces/`。执行 `./start.sh init` 生成设备配置，核对后依次执行 `./start.sh sync` 和 `./start.sh`。
-
-原生版本由 `VERSION` 统一生成启动日志和 capabilities 版本；管理服务有独立的 pyproject 版本。`/api/v1/configs` 等管理接口中的 v1 是接口版本，不表示还运行旧 ROS 后端。Docker 继续搁置，旧容器部署文件已移除。
+参阅[点云过滤](../docs/deployment.md#可选点云处理)、[历史验收](../docs/history/)与[性能报告](../docs/ros2-v1-v2-map-benchmark.md)。

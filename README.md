@@ -8,13 +8,13 @@ CloudTrace 是面向无人机和移动机器人的 ROS 1 / ROS 2 可视化工作
 
 ## 快速开始
 
-在已安装 ROS 的 Linux 设备上，先用 `rostopic list`（ROS 1）或 `ros2 topic list`（ROS 2）确认能看到目标话题。首次安装前请核对[运行环境](docs/usage.md#启动)。
+在已安装 ROS 的 Linux 设备上，先用 `rostopic list`（ROS 1）或 `ros2 topic list`（ROS 2）确认能看到目标话题。首次安装前请核对[运行环境](docs/deployment.md#运行环境)。
 
 ### 1. 选择 ROS 环境
 
 ```bash
-git clone https://github.com/sheetung/rviz-web.git
-cd rviz-web
+git clone https://github.com/sheetung/CloudTrace.git
+cd CloudTrace
 ./start.sh init
 ```
 
@@ -64,6 +64,6 @@ cd rviz-web
 
 [常见问题](docs/usage.md#常见问题) · [ROS 1 部署](docs/ros1-testing.md) · [无人机仿真](docs/uav-simulator.md)
 
-[反馈问题](https://github.com/sheetung/rviz-web/issues) · QQ 群：965312424
+[反馈问题](https://github.com/sheetung/CloudTrace/issues) · QQ 群：965312424
 
 本项目基于 [RVIZ-RQT-VISUAL](https://github.com/lovelyyoshino/RVIZ-RQT-VISUAL)，采用 [BSD 3-Clause 许可证](LICENSE)。

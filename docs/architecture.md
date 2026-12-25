@@ -1,0 +1,83 @@
+# CloudTrace 架构
+
+[部署与配置](deployment.md) · [用户操作](usage.md) · [原生协议与限制](../backend/README.md)
+
+## 数据流
+
+```text
+浏览器 → 网页入口（WEB_PORT，默认 3000）
+  ├── /ws/v2/ros、/api/v2/ros/* → 127.0.0.1:8082 → C++ → ROS 1 或 ROS 2
+  └── /api/v1/*、/health       → 127.0.0.1:8000 → FastAPI → 工作区、FFmpeg、系统状态
+```
+
+- `frontend/src/`：Vue 负责交互和工作区状态，Three.js 负责显示。页面只访问同源入口；代理和访问控制见 `frontend/server/` 和 `frontend/vite.config.js`。
+- `backend/src/adapters/`：每次构建选用一种 ROS。协议与共享订阅在 `backend/include/rvizweb/` 和 `backend/src/server.cpp`。控制发布必须显式授权；重连只恢复订阅，不重放指令。
+- `backend/management/app/`：管理服务独立运行，不加载 ROS 消息。写工作区前校验结构和路径，原子替换文件；RTSP 凭据不得持久化。
+- `config/`：两份初始化模板。设备参数仅从根目录 `.env` 加载，显示和布局保存在 `workspaces/*.cloudtrace`。
+
+新增显示类型时，分别处理消息解码、图层生命周期和显示项配置；不要在 UI 上重复解码 ROS 数据。普通话题使用最新帧，增量点云保留有界历史。释放图层时应同时释放订阅、回调及绘制资源。
+
+## 管理接口
+
+后端配置 API：
+
+```text
+GET    /api/v1/configs
+GET    /api/v1/configs/{name}
+POST   /api/v1/configs/{name}
+DELETE /api/v1/configs/{name}
+```
+
+RTSP 视频 API：
+
+```text
+GET    /api/v1/video/status
+POST   /api/v1/video/sessions
+GET    /api/v1/video/stream/{session_id}
+DELETE /api/v1/video/sessions/{session_id}
+```
+
+## 验证
+
+前端构建：
+
+```bash
+cd frontend
+npm run build
+```
+
+前端静态检查：
+
+```bash
+cd frontend
+npm run lint:check
+```
+
+后端测试与静态检查：
+
+```bash
+cd backend/management
+uv run pytest -q
+uv run flake8 app
+uv run python -m compileall -q app
+```
+
+前端单元测试：
+
+```bash
+cd frontend
+npm test
+```
+
+## 发布
+
+前端和后端使用独立语义化版本。前端版本来自 `frontend/package.json`，
+C++ 后端版本来自 `backend/VERSION`，管理服务版本来自 `backend/management/pyproject.toml`。独立发布示例：
+
+```bash
+./release.sh frontend 1.4.0
+./release.sh backend 2.0.0-dev.5
+./release.sh management 1.4.0
+```
+
+发布标签分别为 `frontend-v1.4.0` 和 `backend-v2.0.0-dev.5`；管理服务使用 `management-v1.4.0`；加上 `--push` 才会推送分支和标签。

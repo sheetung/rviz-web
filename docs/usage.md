@@ -1,28 +1,14 @@
-# CloudTrace 使用与开发指南
+# CloudTrace 使用指南
 
-[返回项目首页](../README.md)
-
-本文保留完整功能、配置、部署、排障与开发说明。下列命令默认从项目根目录执行，除非示例中明确切换目录。
-
-## 目录
-
-- [功能](#功能)
-- [话题读取](#话题读取)
-- [配置文件](#配置文件)
-- [启动](#启动)
-- [常见问题](#常见问题)
-- [验证](#验证)
-- [目录结构](#目录结构)
-- [开发说明](#开发说明)
-- [后续计划](#后续计划)
+[首页](../README.md) · [安装与设备配置](deployment.md) · [工作区](#工作区) · [相机](#rtsp-相机) · [常见问题](#常见问题)
 
 ## 功能
 
 - RViz 风格 Displays：
-  - 从当前 ROS2 图读取话题并添加显示项。
+  - 从当前 ROS 图读取话题并添加显示项。
   - 用眼睛图标控制显示/隐藏。
-  - 支持添加、删除和修改话题；已添加 Display 的消息类型自动跟随 ROS2 话题，不单独编辑。
-  - Add 弹窗支持 `By topic` 和 `By display type`；类型列表只包含当前 ROS2 图中确实存在话题的类型。
+  - 支持添加、删除和修改话题；已添加 Display 的消息类型自动跟随 ROS 话题，不单独编辑。
+  - Add 弹窗支持 `By topic` 和 `By display type`；类型列表只包含当前 ROS 图中确实存在话题的类型。
   - 隐藏或删除 Display 时同步清理消息缓存，TF 更新不会重新创建已隐藏对象。
   - 每个 Display 可保存独立配置。
 - 3D 可视化：
@@ -86,7 +72,7 @@
   - 网格、坐标轴、视角预设和相机状态可保存。
 - 数据图表：
   - 以 3D 视图下方的可调高度 Dock 显示，启动时默认收起。
-  - 从当前 ROS2 图中选择 Topic 的数值字段，支持多曲线显隐和删除。
+  - 从当前 ROS 图中选择 Topic 的数值字段，支持多曲线显隐和删除。
   - 支持 10 秒到 10 分钟时间范围、滚轮缩放、拖动查看历史和回到实时。
   - 暂停只冻结画面，后台仍继续缓存数据。
   - X 轴显示相对时间：短窗口使用秒，1 分钟及以上自动切换为分钟。
@@ -151,70 +137,7 @@ Displays 添加话题时由原生 C++ 后端读取当前 ROS 1 / ROS 2 图。前
 配置结构采用严格版本化校验。RTSP 用户名、密码和查询令牌不会写入
 `video.sourceUrl`；含凭据的地址仅在当前浏览器页面生命周期内使用。
 
-后端配置 API：
-
-```text
-GET    /api/v1/configs
-GET    /api/v1/configs/{name}
-POST   /api/v1/configs/{name}
-DELETE /api/v1/configs/{name}
-```
-
-RTSP 视频 API：
-
-```text
-GET    /api/v1/video/status
-POST   /api/v1/video/sessions
-GET    /api/v1/video/stream/{session_id}
-DELETE /api/v1/video/sessions/{session_id}
-```
-
-## 启动
-
-### 运行环境
-
-以下准备工作只需在运行 CloudTrace 的 Linux 设备上完成，其他电脑用浏览器访问即可。
-
-- 安装 ROS 1 或 ROS 2 及对应的 [C++ 依赖](../backend/README.md#构建)，只需准备其中一套。ROS 1 还需能连接到运行中的 Master。
-- 准备 Python 3.10–3.12、`curl`、`tar`、`xz`、`ss` 和 `setsid`。管理服务使用独立的 Python 环境。
-- `./start.sh sync` 检查 Node.js 和 npm，必要时下载到项目缓存。缺少 uv 或 FFmpeg 时，脚本会尝试安装，安装系统软件包可能需要管理员权限。
-
-### 第一次使用
-
-```bash
-./start.sh init          # 输入 1 或 2；只生成配置，不安装或启动
-# 核对根目录的 .env
-./start.sh sync          # 安装依赖并完成构建与测试
-./start.sh               # 平时只需这一步
-```
-
-没有 `.env` 时，直接执行 `./start.sh` 或 `./start.sh sync` 也会先询问。自动部署可在空目录配置阶段执行 `./start.sh init ros1` 或 `./start.sh init ros2`，不需要输入。已有 `.env` 时，正常启动和同步不会重写；仅显式运行 `init` 并输入 `y`，才会备份为 `.env.backup-*` 后替换。切换环境时先停止服务，在未加载另一套 ROS 的终端重新同步并启动。旧字段不做迁移。
-
-### 设备配置：只编辑 .env
-
-- **ROS 1**：[模板](../config/ros1.env)默认使用 Noetic。填写 `ROS_MASTER_URI`；远程通信时还要指定本机可达的 `ROS_IP` 或 `ROS_HOSTNAME`，二选一。
-- **ROS 2**：[模板](../config/ros2.env)默认使用 Humble。修改 `ROS_DOMAIN_ID` 与机器人一致。
-- **切换环境**：使用 `./start.sh init` 重新选择。不要同时填写两种 ROS 的网络参数；如果参数与 setup 实际加载的 ROS 不一致，脚本将停止并提示检查路径。
-- **工作空间**：`ROS_SETUP_PATHS` 从左到右先加载系统再加载同一发行版的工作空间。例如 `ROS_SETUP_PATHS="/opt/ros/humble/setup.bash /home/ubuntu/ws/install/setup.bash"`。ROS 1 工作空间一般使用 `devel/setup.bash`。只能填可信路径，不支持空格路径、变量展开或命令替换。
-- **网页**：`WEB_ACCESS=lan` 允许回环及私网来源（10/8、172.16/12、192.168/16），`local` 只监听本机。访问 `http://设备IP:3000/`；端口由 `WEB_PORT` 设置。开发模式 `./start.sh dev` 仅本机。浏览器自动通过同源代理连接；8000 和 8082 是内部回环端口，不对外开放。
-- **ROS 发布**：`ROS_PUBLISH_TOPIC_ALLOWLIST=` 为空或缺失时只读。如需发布，请仅填需要的绝对话题名，例如 `/goal_pose,/initialpose`，用逗号分隔。按钮是否可用还取决于支持的消息类型。所有允许访问的客户端共用同一发布范围。
-
-ROS 只读不限制工作区保存、删除或相机连接。没有账户鉴权，仅在可信网络使用，不要将网页端口映射到公网或通过不受控的代理转发。按 `Ctrl+C` 停止服务。修改 `.env` 后重新启动，变量一行一项，注释单独成行，未知或重复字段会报错。
-
-### 按需追加的进阶参数
-
-| 参数 | 用途 |
-| --- | --- |
-| `LOG_ENABLED=true` | 默认关闭。启用后在 `logs/` 按启动时间保存各服务的日志 |
-| `ROS_SUBSCRIBE_TOPIC_ALLOWLIST` | 默认 `*`；逗号分隔的 glob，空值禁止全部订阅 |
-| `ROS1_AUTOSTART_MASTER=true` | 只允许启动回环地址上的 Master，需额外依赖，见 [ROS 1 指南](ros1-testing.md) |
-| `ROS_LOCALHOST_ONLY=1`、`RMW_IMPLEMENTATION` | ROS 2 的 DDS 隔离和中间件选择，与网页访问范围无关 |
-| `RVIZWEB_POINTCLOUD_TOPICS`、`RVIZWEB_POINTCLOUD_MAX_HZ`、`RVIZWEB_POINTCLOUD_VOXEL_SIZE`、`RVIZWEB_POINTCLOUD_CROP` | [点云限频、降采样和裁剪](backend-v2-stage5.md)，默认不处理 |
-
-仅安装时需要的下载源不写在 `.env`。可在当前终端为 `./start.sh sync` 设置 `NODE_DOWNLOAD_URLS`（空格分隔的 HTTPS 源）、`NPM_CONFIG_REGISTRY` 或 `RVIZWEB_UV_INSTALL_INDEX`（仅在缺少 uv 时通过 pip 安装 uv）。
-
-### RTSP 相机
-
+## RTSP 相机
 
 点击点云视图工具栏中的相机监视器按钮后，会在按钮下方展开连接配置浮层。输入地址并连接，例如：
 
@@ -252,13 +175,7 @@ sudo sysctl fs.inotify.max_user_instances=1024
 
 ### Displays 没有话题
 
-先确认 ROS2 环境中能看到话题：
-
-```bash
-ros2 topic list -t
-```
-
-如果命令行有话题但前端没有，检查后端是否 source 了正确的 ROS2 workspace，并重启后端。
+在部署设备上运行 `rostopic list`（ROS 1）或 `ros2 topic list -t`（ROS 2）。如果命令行有话题但网页没有，请检查[设备配置](deployment.md#设备配置只编辑-env)中的工作空间、Master 地址或 DDS 域、订阅白名单，重启后再刷新话题。
 
 ### 修改配置后没有生效
 
@@ -277,77 +194,3 @@ ffmpeg -rtsp_transport tcp -i 'rtsp://<相机地址>/<路径>' -t 3 -f null -
 ```
 
 浏览器不直接访问相机，真正连接 RTSP 的是后端进程，因此后端机器必须能访问相机所在网络。请仅在可信网络中开放网络流转码接口。
-
-## 验证
-
-前端构建：
-
-```bash
-cd frontend
-npm run build
-```
-
-前端静态检查：
-
-```bash
-cd frontend
-npm run lint:check
-```
-
-后端测试与静态检查：
-
-```bash
-cd backend/management
-uv run pytest -q
-uv run flake8 app
-uv run python -m compileall -q app
-```
-
-前端单元测试（当前覆盖 TF、配置状态、RTSP 脱敏、视频帧与后端 URL）：
-
-```bash
-cd frontend
-npm test
-```
-
-前端和后端使用独立语义化版本。前端版本来自 `frontend/package.json`，
-C++ 后端版本来自 `backend/VERSION`，管理服务版本来自 `backend/management/pyproject.toml`。独立发布示例：
-
-```bash
-./release.sh frontend 1.4.0
-./release.sh backend 2.0.0-dev.5
-./release.sh management 1.4.0
-```
-
-发布标签分别为 `frontend-v1.4.0` 和 `backend-v2.0.0-dev.5`；管理服务使用 `management-v1.4.0`；加上 `--push` 才会推送分支和标签。
-
-## 目录结构
-
-```text
-rviz-web/
-├── backend/
-│   ├── src/adapters/         # ROS1 / ROS2 原生实现与解码
-│   ├── include/rvizweb/      # 公共接口与数据处理
-│   ├── management/app/      # FastAPI 配置、视频与系统状态
-│   ├── tests/               # C++ / ROS 集成测试
-│   └── scripts/             # 构建与启动
-├── frontend/                # Vue / Three.js
-├── scripts/                 # 工具与独立模拟器
-└── workspaces/          # 用户配置
-```
-
-## 开发说明
-
-- 新增右侧面板：在 `MainLayout.vue` 接入组件，并把需要持久化的状态写入配置快照。
-- 新增可视化类型：优先扩展 `Scene3D.vue` 的订阅和渲染逻辑，再在 Displays 中补充对应的配置项。
-- 新增后端接口：放在 `backend/management/app/api/v1/`，前端统一通过 `frontend/src/services/api.js` 封装。
-- 页面成功、提示、警告和错误消息统一通过 `frontend/src/composables/useSystemMessage.js` 展示；该入口统一控制显示时长、关闭按钮、重复消息抑制和后端错误解析。
-- 工作区只接受当前声明的结构；图层专属选项放在 `displays[].config` 中。
-
-## 后续计划
-
-- 完善 ROS1 / ROS2 跨机器与长时间运行验证。
-- 为 TF 增加严格的过去/未来外推错误状态，并继续覆盖 Display 生命周期。
-- 增加 WebSocket 重连和真实 ROS2 图的自动化集成测试。
-- 清理未引用的历史布局与示例组件，进一步降低维护成本。
-

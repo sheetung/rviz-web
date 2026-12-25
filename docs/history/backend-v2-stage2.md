@@ -1,6 +1,8 @@
-> 历史记录：旧 Python ROS 后端、旧验证入口及 Docker 文件已从当前源码移除。历史实现见 Git；当前目录与命令以 [原生后端说明](../backend/README.md) 为准。
+> 历史记录：旧 Python ROS 后端、旧验证入口及 Docker 文件已从当前源码移除。历史实现见 Git；当前目录与命令以 [原生后端说明](../../backend/README.md) 为准。
 
 # 后端 v2 第二阶段验收
+
+> 历史记录，保留当时的路径、命令与验证结果。当前请参阅[架构说明](../architecture.md)和[部署指南](../deployment.md)。
 
 日期：2026-09-16。C++ 版本 `2.0.0-dev.2`，协议版本仍为 2。本地入口固定 v2，v1 只保留代码和对照测试。
 
@@ -29,7 +31,7 @@
 - 后端：129 项测试及 26 项子测试通过（在允许本机通信的隔离环境运行）。
 - 前端：22 个测试文件、lint、生产构建通过。Chromium 实际连接两种 ROS，固定坐标系设为 static_a（消息为 map），五种显示状态均正常，动态数组平均值持续为 13.583333333333334，无页面或 console error。
 
-浏览器截图：[ROS2](validation/backend-v2-stage2-ros2.png)、[ROS1](validation/backend-v2-stage2-ros1.png)。浏览器使用软件渲染，此处验证功能，不作为 GPU 性能指标。
+浏览器截图：[ROS2](../validation/backend-v2-stage2-ros2.png)、[ROS1](../validation/backend-v2-stage2-ros1.png)。浏览器使用软件渲染，此处验证功能，不作为 GPU 性能指标。
 
 ## 复现
 
