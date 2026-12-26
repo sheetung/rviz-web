@@ -60,12 +60,11 @@ export function createViewport(scene, containerRef, emit) {
       depthWrite: false,
       side: THREE.DoubleSide,
       uniforms: {
-        uMinorColor: { value: new THREE.Color(isLight ? 0x94a3b8 : 0x334155) },
-        uMajorColor: { value: new THREE.Color(isLight ? 0x64748b : 0x475569) },
-        uRingColor: { value: new THREE.Color(isLight ? 0x4f46e5 : 0x6366f1) },
+        uMinorColor: { value: new THREE.Color(isLight ? 0x94a3b8 : 0x64748b) },
+        uMajorColor: { value: new THREE.Color(isLight ? 0x475569 : 0x94a3b8) },
         uAxisXColor: { value: new THREE.Color(isLight ? 0xdc2626 : 0xf87171) },
         uAxisYColor: { value: new THREE.Color(isLight ? 0x059669 : 0x34d399) },
-        uOpacityScale: { value: isLight ? 0.34 : 0.72 }
+        uOpacityScale: { value: isLight ? 0.52 : 0.92 }
       },
       vertexShader: `
         varying vec2 vWorldXY;
@@ -79,7 +78,6 @@ export function createViewport(scene, containerRef, emit) {
         varying vec2 vWorldXY;
         uniform vec3 uMinorColor;
         uniform vec3 uMajorColor;
-        uniform vec3 uRingColor;
         uniform vec3 uAxisXColor;
         uniform vec3 uAxisYColor;
         uniform float uOpacityScale;
@@ -91,29 +89,20 @@ export function createViewport(scene, containerRef, emit) {
 
         void main() {
           float dist = length(vWorldXY);
-          float fade = 1.0 - smoothstep(14.0, 62.0, dist);
+          float fade = 1.0 - smoothstep(28.0, 95.0, dist);
           if (fade <= 0.004) discard;
 
-          float minor = gridLine(vWorldXY, 1.0, 1.05) * 0.28;
-          float major = gridLine(vWorldXY, 5.0, 1.25) * 0.52;
-
-          // Polar radar range rings at 5, 10, 20, 40m
-          float fwDist = fwidth(dist) + 1e-5;
-          float r5  = (1.0 - smoothstep(0.0, fwDist * 1.4, abs(dist - 5.0)))  * 0.34;
-          float r10 = (1.0 - smoothstep(0.0, fwDist * 1.5, abs(dist - 10.0))) * 0.42;
-          float r20 = (1.0 - smoothstep(0.0, fwDist * 1.6, abs(dist - 20.0))) * 0.36;
-          float r40 = (1.0 - smoothstep(0.0, fwDist * 1.8, abs(dist - 40.0))) * 0.28;
-          float ring = max(max(r5, r10), max(r20, r40));
+          float minor = gridLine(vWorldXY, 1.0, 1.15) * 0.44;
+          float major = gridLine(vWorldXY, 5.0, 1.45) * 0.80;
 
           // Subtle origin axis guide lines
           vec2 fw = fwidth(vWorldXY) + 1e-5;
-          float axisX = (1.0 - smoothstep(0.0, fw.y * 1.5, abs(vWorldXY.y))) * 0.48 * (1.0 - smoothstep(0.0, 38.0, abs(vWorldXY.x)));
-          float axisY = (1.0 - smoothstep(0.0, fw.x * 1.5, abs(vWorldXY.x))) * 0.48 * (1.0 - smoothstep(0.0, 38.0, abs(vWorldXY.y)));
+          float axisX = (1.0 - smoothstep(0.0, fw.y * 1.6, abs(vWorldXY.y))) * 0.68 * (1.0 - smoothstep(0.0, 55.0, abs(vWorldXY.x)));
+          float axisY = (1.0 - smoothstep(0.0, fw.x * 1.6, abs(vWorldXY.x))) * 0.68 * (1.0 - smoothstep(0.0, 55.0, abs(vWorldXY.y)));
 
           vec3 col = uMinorColor;
           float alpha = minor;
           if (major > alpha) { col = uMajorColor; alpha = major; }
-          if (ring > alpha * 0.85) { col = mix(col, uRingColor, clamp(ring * 1.35, 0.0, 0.8)); alpha = max(alpha, ring); }
           if (axisX > alpha) { col = uAxisXColor; alpha = axisX; }
           if (axisY > alpha) { col = uAxisYColor; alpha = axisY; }
 
@@ -383,12 +372,11 @@ export function createViewport(scene, containerRef, emit) {
     if (!gridHelper?.material?.uniforms) return
     const isLight = typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light'
     const u = gridHelper.material.uniforms
-    u.uMinorColor.value.setHex(isLight ? 0x94a3b8 : 0x334155)
-    u.uMajorColor.value.setHex(isLight ? 0x64748b : 0x475569)
-    u.uRingColor.value.setHex(isLight ? 0x4f46e5 : 0x6366f1)
+    u.uMinorColor.value.setHex(isLight ? 0x94a3b8 : 0x64748b)
+    u.uMajorColor.value.setHex(isLight ? 0x475569 : 0x94a3b8)
     u.uAxisXColor.value.setHex(isLight ? 0xdc2626 : 0xf87171)
     u.uAxisYColor.value.setHex(isLight ? 0x059669 : 0x34d399)
-    u.uOpacityScale.value = isLight ? 0.34 : 0.72
+    u.uOpacityScale.value = isLight ? 0.52 : 0.92
   }
 
   const getCameraQuaternion = () => (
