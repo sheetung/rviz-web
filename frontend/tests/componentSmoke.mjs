@@ -1,5 +1,6 @@
 // Opt-in: use an installed Playwright and an isolated headless Chromium profile.
 import { createRequire } from 'node:module'
+import { readFile } from 'node:fs/promises'
 import { build } from 'vite'
 import assert from 'node:assert/strict'
 
@@ -18,6 +19,7 @@ const entry = output.find(item => item.isEntry && item.name === 'components.brow
 assert.ok(entry, 'Missing component suite')
 const styles = output.filter(item => item.fileName.endsWith('.css'))
 const url = 'http://127.0.0.1/'
+const logo = await readFile(new URL('../public/cloudtrace.svg', import.meta.url))
 let browser
 try {
   browser = await chromium.launch({
@@ -40,8 +42,17 @@ try {
         styles.map(x => '<link rel="stylesheet" href="/' + x.fileName + '">').join('') +
         '</head><body><div id="root" style="height:800px"></div></body></html>'
     })
+    if (request.split('?')[0] === url + 'cloudtrace.svg') {
+      return route.fulfill({
+        contentType: 'image/svg+xml',
+        body: logo
+      })
+    }
     const item = output.find(asset => url + asset.fileName === request)
-    if (!item) return route.abort()
+    if (!item) {
+      errors.push('Unexpected resource: ' + request)
+      return route.abort()
+    }
     return route.fulfill({
       contentType: item.fileName.endsWith('.css') ? 'text/css' : 'application/javascript',
       body: item.type === 'chunk' ? item.code : Buffer.from(item.source)

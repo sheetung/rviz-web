@@ -108,6 +108,7 @@ class GoalConfig(StrictConfigModel):
     x: float = 0
     y: float = 0
     z: float = 0
+    yaw: float = 0  # degrees
 
 
 class FrontendConfig(StrictConfigModel):

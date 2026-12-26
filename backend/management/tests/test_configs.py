@@ -55,6 +55,25 @@ def test_save_uses_atomic_replace_and_leaves_no_temp_file(
     assert not list(config_dir.glob(".flight.cloudtrace.*"))
 
 
+def test_goal_yaw_and_zero_altitude_round_trip(config_storage):
+    goal = configs.GoalConfig(topic="/goal_pose", x=3, y=-2, z=0, yaw=-72.5)
+    payload = configs.ConfigPayload(config=configs.FrontendConfig(goal=goal))
+    configs.save_config("flight.cloudtrace", payload)
+
+    assert configs.get_config("flight.cloudtrace").config.goal == goal
+
+
+def test_workspace_without_goal_yaw_defaults_to_zero(config_storage):
+    directory, _, _ = config_storage
+    directory.mkdir()
+    path = directory / "flight.cloudtrace"
+    path.write_text('{"version": 1, "config": {"goal": {"z": 2}}}', encoding="utf-8")
+
+    goal = configs.get_config(path.name).config.goal
+    assert goal.z == 2
+    assert goal.yaw == 0
+
+
 def test_get_config_returns_file_modification_time(config_storage):
     configs.save_config("flight.cloudtrace", _payload())
 

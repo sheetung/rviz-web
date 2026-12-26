@@ -582,7 +582,7 @@
 </template>
 
 <script>
-import { ref, computed, nextTick, defineAsyncComponent, watchEffect, onBeforeUnmount } from 'vue'
+import { ref, computed, nextTick, defineAsyncComponent, watch, watchEffect, onBeforeUnmount } from 'vue'
 import { ArrowDown, Close } from '@element-plus/icons-vue'
 import WorkbenchIcon from '../common/WorkbenchIcon.vue'
 
@@ -935,12 +935,16 @@ export default {
       }
     }
 
-    const activateSceneTool = (tool) => {
-      scene3dRef.value?.setGoalTopic?.(settingsSnapshot.value.goal.topic)
-      if (tool === '2d_goal') {
-        const z = Number(settingsSnapshot.value.goal.z)
-        scene3dRef.value?.setGoalAltitude?.(Number.isFinite(z) && z > 0 ? z : 1.5)
+    // Keep toolbar, panel and keyboard activation on the same goal settings.
+    watch(
+      [scene3dRef, () => settingsSnapshot.value.goal.topic, () => settingsSnapshot.value.goal.z],
+      ([scene, topic, z]) => {
+        scene?.setGoalTopic(topic)
+        scene?.setGoalAltitude(z)
       }
+    )
+
+    const activateSceneTool = (tool) => {
       scene3dRef.value?.setNavigationTool?.(tool)
     }
 
@@ -1106,9 +1110,7 @@ export default {
     })
 
     const onGoalUpdate = (goal) => {
-      const nextGoal = normalizeGoal(goal)
-      settingsSnapshot.value.goal = nextGoal
-      scene3dRef.value?.setGoalTopic?.(nextGoal.topic)
+      settingsSnapshot.value.goal = normalizeGoal(goal)
     }
 
     const onGoalPreview = (goal) => {

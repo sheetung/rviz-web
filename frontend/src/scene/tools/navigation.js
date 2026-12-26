@@ -733,7 +733,7 @@ export function createNavigation({
   const previewGoalPoseFromInput = (goal) => {
     if (!scene) return
     const nextGoal = normalizeGoalInput(goal)
-    setGoalAltitude(nextGoal.z > 0 ? nextGoal.z : goalAltitude.value)
+    setGoalAltitude(nextGoal.z)
     const position = new THREE.Vector3(nextGoal.x, nextGoal.y, nextGoal.z)
     const yawRad = nextGoal.yaw * Math.PI / 180
     const beacon = ensurePreviewBeacon(false)

@@ -150,7 +150,7 @@
 </template>
 
 <script>
-import { ref, computed, onUnmounted, watch } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useRosClient } from '../../composables/useRosClient'
 import { useConnectionStore } from '../../composables/useConnectionStore'
 
@@ -168,7 +168,7 @@ export default {
     const rosClient = useRosClient()
     const connectionStore = useConnectionStore()
 
-    const positionData = ref({
+    const emptyPosition = (status) => ({
       x: 0.0,
       y: 0.0,
       z: 0.0,
@@ -178,10 +178,12 @@ export default {
       speed: 0.0,
       vz: 0.0,
       hz: null,
-      status: 'INACTIVE',
+      status,
       lastUpdate: null,
       sourceTopic: ''
     })
+
+    const positionData = ref(emptyPosition('INACTIVE'))
 
     const cleanZero = (value, decimals = 2) => {
       const n = Number(value) || 0
@@ -211,7 +213,6 @@ export default {
       return '位置未连接'
     })
 
-    const subscriptions = []
     let msgCount = 0
     let rateWindowStart = Date.now()
     let lastEmitAt = 0
@@ -241,7 +242,7 @@ export default {
 
     const updatePositionFromMessage = (topic, type, message) => {
       const { position, orientation, linear } = extractPoseAndTwist(message, type)
-      if (!position) return
+      if (!position || ![position.x, position.y, position.z].every(Number.isFinite)) return
 
       const now = Date.now()
       msgCount += 1
@@ -251,9 +252,9 @@ export default {
         rateWindowStart = now
       }
 
-      positionData.value.x = toNumber(position.x)
-      positionData.value.y = toNumber(position.y)
-      positionData.value.z = toNumber(position.z)
+      positionData.value.x = position.x
+      positionData.value.y = position.y
+      positionData.value.z = position.z
       positionData.value.status = 'ACTIVE'
       positionData.value.lastUpdate = new Date()
       positionData.value.sourceTopic = topic
@@ -299,71 +300,33 @@ export default {
       }
     }
 
-    const clearPositionSubscriptions = () => {
-      subscriptions.forEach(({ topic, subscription }) => {
-        try { rosClient.unsubscribe(subscription || topic) } catch { /* ignore */ }
-      })
-      subscriptions.length = 0
-      msgCount = 0
-      positionData.value.hz = null
-    }
+    watch(
+      [() => connectionStore.isConnected, () => props.currentOdomTopic],
+      ([connected, topic], _, onCleanup) => {
+        positionData.value = emptyPosition(connected && topic ? 'NO_DATA' : 'INACTIVE')
+        msgCount = 0
+        rateWindowStart = Date.now()
+        lastEmitAt = 0
+        emit('pose-update', null)
+        if (!connected || !topic) return
 
-    const subscribeToPosition = () => {
-      if (!connectionStore.isConnected) {
-        positionData.value.status = 'INACTIVE'
-        return
-      }
-      const topic = props.currentOdomTopic || ''
-      if (!topic) {
-        positionData.value.status = 'NO_DATA'
-        positionData.value.sourceTopic = ''
-        return
-      }
-      if (subscriptions.length > 0) return
-
-      try {
         const type = 'nav_msgs/msg/Odometry'
-        const subscription = rosClient.subscribe(topic, type, (message) => {
-          updatePositionFromMessage(topic, type, message)
-        })
-        if (subscription) {
-          rateWindowStart = Date.now()
-          subscriptions.push({ topic, subscription })
-        }
-      } catch (error) {
-        console.warn('[PosePanel] failed to subscribe ' + topic + ':', error)
-      }
-      if (subscriptions.length === 0) positionData.value.status = 'NO_DATA'
-    }
-
-    const stopConnectionWatch = watch(
-      () => connectionStore.isConnected,
-      (isConnected) => {
-        if (isConnected) subscribeToPosition()
-        else {
-          clearPositionSubscriptions()
-          positionData.value.status = 'INACTIVE'
-          positionData.value.sourceTopic = ''
+        let active = true
+        try {
+          const subscription = rosClient.subscribe(topic, type, (message) => {
+            if (!active || !connectionStore.isConnected || topic !== props.currentOdomTopic) return
+            updatePositionFromMessage(topic, type, message)
+          })
+          onCleanup(() => {
+            active = false
+            if (subscription) rosClient.unsubscribe(subscription)
+          })
+        } catch (error) {
+          console.warn('[PosePanel] failed to subscribe ' + topic + ':', error)
         }
       },
       { immediate: true }
     )
-
-    const stopTopicWatch = watch(
-      () => props.currentOdomTopic,
-      (topic) => {
-        clearPositionSubscriptions()
-        positionData.value.status = topic ? 'NO_DATA' : 'INACTIVE'
-        positionData.value.sourceTopic = ''
-        subscribeToPosition()
-      }
-    )
-
-    onUnmounted(() => {
-      stopConnectionWatch()
-      stopTopicWatch()
-      clearPositionSubscriptions()
-    })
 
     // Strictly clamp to 000°–359° (fixes 360° flicker bug)
     const headingDeg = computed(() => {

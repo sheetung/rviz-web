@@ -7,6 +7,7 @@ import { useConnectionStore } from '../src/composables/useConnectionStore'
 import { videoApi } from '../src/services/api'
 import ChartPanel from '../src/components/panels/ChartPanel.vue'
 import ExpectedGoalPanel from '../src/components/panels/ExpectedGoalPanel.vue'
+import PosePanel from '../src/components/panels/PosePanel.vue'
 import MainLayout from '../src/components/layout/MainLayout.vue'
 import '../src/App.vue'
 
@@ -158,6 +159,95 @@ async function layerLifecycle(scene, status) {
   }
 }
 
+async function poseSourceChanges() {
+  const topic = ref('/test/a')
+  const current = ref(null)
+  const goal = ref({ x: 8, y: -3, z: 0, yaw: 90 })
+  const message = x => ({ pose: { pose: {
+    position: { x, y: 2, z: 3 }, orientation: { x: 0, y: 0, z: 0, w: 1 }
+  } } })
+  const { app, handlers, store } = mount(() => [
+    h(PosePanel, { currentOdomTopic: topic.value, onPoseUpdate: pose => { current.value = pose } }),
+    h(ExpectedGoalPanel, {
+      currentPose: current.value, goal: goal.value, onGoalUpdate: next => { goal.value = next }
+    })
+  ])
+  try {
+    store.isConnected = true
+    await nextTick()
+    const fill = document.querySelector('.goal-quick-links button')
+    const old = handlers.get('/test/a').callback
+    old(message(1))
+    await nextTick()
+    check(!fill.disabled && current.value.x === 1, 'First odometry sample unavailable')
+    topic.value = '/test/b'
+    await nextTick()
+    check(!handlers.has('/test/a') && fill.disabled && !current.value, 'Old pose survived topic change')
+    old(message(9))
+    const next = handlers.get('/test/b').callback
+    next(message(null))
+    await nextTick()
+    fill.click()
+    check(fill.disabled && goal.value.x === 8, 'Stale or malformed pose replaced the manual goal')
+    next(message(2))
+    await nextTick()
+    fill.click()
+    check(goal.value.x === 2 && goal.value.yaw === 0, 'First valid sample from new topic was throttled')
+    topic.value = '/test/a'
+    await nextTick()
+    old(message(11))
+    await nextTick()
+    check(fill.disabled, 'Re-selecting a topic accepted an obsolete callback')
+    handlers.get('/test/a').callback(message(3))
+    await nextTick()
+    store.isConnected = false
+    await nextTick()
+    check(fill.disabled && !handlers.size, 'Disconnect retained a pose or subscription')
+    store.isConnected = true
+    await nextTick()
+    check(fill.disabled, 'Reconnecting reused a previous pose')
+    handlers.get('/test/a').callback(message(4))
+    await nextTick()
+    check(!fill.disabled, 'Fresh pose missing after reconnect')
+    topic.value = ''
+    await nextTick()
+    check(fill.disabled && !handlers.size, 'Clearing odometry retained a pose or subscription')
+  } finally {
+    app.unmount()
+  }
+}
+
+async function zeroGoalAltitude(vm, store) {
+  const scene = vm.scene3dRef
+  store.capabilities = { read_only: false }
+  const goal = { topic: '/test/goal', x: 2, y: 1, z: 0, yaw: -42.5 }
+  vm.onSettingsUpdate({ type: 'goal', goal })
+  await nextTick()
+  const container = document.querySelector('.scene3d-container')
+  container.focus()
+  container.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', bubbles: true }))
+  await nextTick()
+  check(vm.activeSceneTool === '2d_goal' && scene.goalAltitude === 0, 'Shortcut lost zero workspace altitude')
+  vm.activateSceneTool('move')
+  vm.onGoalUpdate({ ...goal, z: 2 })
+  await nextTick()
+  check(scene.goalAltitude === 2, 'Manual altitude did not reach the scene')
+  vm.onGoalPreview(goal)
+  check(scene.goalAltitude === 0 && scene.hasGoalPreview, 'Preview discarded zero altitude')
+  await nextTick()
+  vm.activateSceneTool('2d_goal')
+  check(scene.goalAltitude === 0, 'Canvas picker replaced zero altitude')
+  scene.stepGoalAltitude(0.5)
+  await nextTick()
+  check(vm.settingsSnapshot.goal.z === 0.5, 'Canvas step did not update the goal')
+  scene.stepGoalAltitude(-0.5)
+  await nextTick()
+  check(vm.settingsSnapshot.goal.z === 0, 'Canvas step could not return to zero')
+  scene.clearGoalPreview()
+  vm.activateSceneTool('move')
+  store.capabilities = null
+}
+
 async function workbench() {
   const none = () => null
   const { app, vm, handlers, store } = mount({
@@ -184,6 +274,7 @@ async function workbench() {
       original(name, error, notice, count, colors)
     }
     await layerLifecycle(vm.scene3dRef, status)
+    await zeroGoalAltitude(vm, store)
     vm.onFollowFrameChange('body')
     vm.resetSceneCamera()
     check(vm.settingsSnapshot.followFrame === '' && vm.scene3dRef.getCameraState().projection === 'perspective', 'Camera reset')
@@ -340,6 +431,7 @@ async function expectedGoalManualInput() {
 export async function run() {
   await chartLifecycle()
   await expectedGoalManualInput()
+  await poseSourceChanges()
   await workbench()
-  return ['chart subscriptions', 'field discovery', 'expected goal manual input', 'camera', 'marker disposal', 'path TF', 'laser scan TF', 'rotated map', 'stale map and subscription callbacks', 'display snapshot', 'independent duplicate', 'point history', 'worker teardown', 'RTSP races']
+  return ['chart subscriptions', 'field discovery', 'expected goal manual input', 'pose source changes', 'zero goal altitude', 'camera', 'marker disposal', 'path TF', 'laser scan TF', 'rotated map', 'stale map and subscription callbacks', 'display snapshot', 'independent duplicate', 'point history', 'worker teardown', 'RTSP races']
 }
