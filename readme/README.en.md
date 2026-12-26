@@ -4,7 +4,9 @@
 
 CloudTrace is a browser-based ROS 1 and ROS 2 workbench for drones and mobile robots. View 3D point clouds, trajectories, live charts, and camera feeds. Run CloudTrace on the machine that receives ROS topics. Other computers on the same network need only a browser.
 
-![CloudTrace showing a point cloud, UAV pose, camera feed, and live charts](../img/1.png)
+![CloudTrace showing a bridge point cloud, UAV pose, and live XYZ position traces](../img/1.png)
+
+*ROS 2 bridge inspection simulation: the point cloud is colored by height, and the chart shows the last 10 seconds of X, Y, and Z position data.*
 
 ## Quick start
 
@@ -42,10 +44,15 @@ Open [http://localhost:3000](http://localhost:3000) on the host or use the `LAN`
 
 The default workspace has no preset topics. If you see only a grid, start with a point cloud:
 
-1. Under **Displays → Add → By topic**, select a `PointCloud2` topic.
-2. Set **Global Options → Fixed Frame** to the cloud’s frame or one connected to it through TF. To show the robot’s path, select **Odom Topic** and enable the trajectory.
-3. Open **More tools → Data chart → Add curve**. Select the odometry topic and plot `Position X` and `Position Z` together.
-4. In **Settings**, enter a workspace name and save. The `.cloudtrace` extension is added automatically. The browser will try to reopen your last workspace next time.
+1. In **Layers (图层) → Add (添加) → By topic (按话题添加)**, double-click a `PointCloud2` topic.
+2. Set **Reference frame (参考坐标系)** to the cloud’s frame or one connected to it through TF. Expand the point cloud layer to adjust coloring, palette, and point size.
+3. Expand **Vehicle and trajectory (载体与轨迹)**, select an odometry topic, and enable the trajectory. Open **Pose and goal (位姿 · 目标)** to view the current pose, set the heading, and preview a waypoint.
+4. On the left, open **Live charts (实时数据曲线) → Add signal (添加信号)**. Select the odometry topic and plot `Position X`, `Position Y`, and `Position Z`.
+5. In **Workspace (工作区)**, enter a name and save. CloudTrace adds the `.cloudtrace` extension automatically. The browser will try to reopen the last workspace you used.
+
+| Point cloud styling and trajectory | Pose and waypoint preview |
+| --- | --- |
+| [![Height palette, point size, and trajectory settings](../img/2.png)](../img/2.png) | [![Live pose, goal coordinates, and heading marker](../img/3.png)](../img/3.png) |
 
 ## Common settings
 
@@ -54,8 +61,8 @@ The default workspace has no preset topics. If you see only a grid, start with a
 | Switch ROS environments | Stop the service. In a fresh shell, run `./start.sh init`. Confirm to back up and replace `.env`, review the settings, then run `./start.sh sync`. |
 | Change the web port | Set `WEB_PORT` in `.env`. The default is `3000`. |
 | Pick the first workspace | Set `DEFAULT_WORKSPACE` to a filename in `workspaces/`. The default is [default.cloudtrace](../workspaces/default.cloudtrace). |
-| View an incremental map | Expand **PointCloud2** and select **Accumulate** (增量累积). Original colors are preserved when available; otherwise, height determines the color. |
-| Monitor flight status | Choose the flight mode and battery topics in **Global Options**. Voice alerts are optional. |
+| View an incremental map | Expand the point cloud layer and select **Accumulate** (增量累积). Original colors are preserved when available; otherwise, height determines the color. |
+| Monitor flight status | Choose the mode and battery topics in **Workspace → Flight telemetry and voice (飞控遥测 · 语音)**. Voice alerts are optional. |
 | Allow goal publishing | Set `ROS_PUBLISH_TOPIC_ALLOWLIST=/goal_pose`. This grants publishing access to that topic to everyone who can reach the page. |
 
 Restart after editing `.env`. Displays, camera views, and layouts are saved in workspaces, which are kept when you switch ROS templates.
