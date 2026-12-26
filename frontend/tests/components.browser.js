@@ -6,6 +6,7 @@ import { createPinia } from 'pinia'
 import { useConnectionStore } from '../src/composables/useConnectionStore'
 import { videoApi } from '../src/services/api'
 import ChartPanel from '../src/components/panels/ChartPanel.vue'
+import ExpectedGoalPanel from '../src/components/panels/ExpectedGoalPanel.vue'
 import MainLayout from '../src/components/layout/MainLayout.vue'
 import '../src/App.vue'
 
@@ -274,8 +275,71 @@ async function workbench() {
   check(!workers.size && !handlers.size && released.join() === 'stale,valid', 'Leaked worker, ROS or RTSP session')
 }
 
+async function expectedGoalManualInput() {
+  const goal = ref({ topic: '/goal_pose', x: 1, y: -1.5, z: 2.4, yaw: 90 })
+  const currentPose = ref({ x: 0, y: 0, z: 1.5, yaw: 0 })
+  const updates = []
+  const published = []
+  const { app } = mount(() => h(ExpectedGoalPanel, {
+    goal: goal.value,
+    currentPose: currentPose.value,
+    availableGoalTopics: [{ name: '/goal_pose', message_type: 'geometry_msgs/msg/PoseStamped' }],
+    onGoalUpdate: next => {
+      updates.push(next)
+      goal.value = next
+    },
+    onGoalPublish: next => published.push(next)
+  }))
+  try {
+    await nextTick()
+    const [xInput] = document.querySelectorAll('.axis-input')
+    const yawInput = document.querySelector('.yaw-input')
+    check(xInput && yawInput, 'Expected goal inputs missing')
+
+    const typeStep = async (el, val, poseX) => {
+      el.value = val
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+      currentPose.value = { x: poseX, y: poseX * 0.5, z: 1.5 + poseX * 0.01, yaw: poseX }
+      await nextTick()
+      check(el.value === val, `Live pose update overwrote typed value: expected "${val}", got "${el.value}"`)
+    }
+
+    xInput.focus()
+    xInput.dispatchEvent(new FocusEvent('focus'))
+    await nextTick()
+    for (const [idx, step] of ['', '-', '-2', '-2.', '-2.5'].entries()) {
+      await typeStep(xInput, step, idx + 1)
+    }
+    check(goal.value.x === -2.5, `Expected live goal.x = -2.5, got ${goal.value.x}`)
+
+    const plusBtns = document.querySelectorAll('.axis-card.axis-x .step-btn')
+    plusBtns[1].click()
+    await nextTick()
+    check(goal.value.x === -2 && xInput.value === '-2', `Expected stepper +0.5 -> -2, got goal=${goal.value.x}, input="${xInput.value}"`)
+
+    xInput.dispatchEvent(new FocusEvent('blur'))
+    await nextTick()
+
+    yawInput.focus()
+    yawInput.dispatchEvent(new FocusEvent('focus'))
+    await nextTick()
+    for (const [idx, step] of ['', '-', '-45'].entries()) {
+      await typeStep(yawInput, step, 10 + idx)
+    }
+    const publishBtn = [...document.querySelectorAll('.goal-actions button')].find(btn => btn.textContent.includes('发布目标'))
+    check(publishBtn, 'Publish button missing')
+    publishBtn.click()
+    await nextTick()
+    check(published.length === 1 && published[0].x === -2 && published[0].yaw === -45,
+      `Unexpected published goal: ${JSON.stringify(published)}`)
+  } finally {
+    app.unmount()
+  }
+}
+
 export async function run() {
   await chartLifecycle()
+  await expectedGoalManualInput()
   await workbench()
-  return ['chart subscriptions', 'field discovery', 'camera', 'marker disposal', 'path TF', 'laser scan TF', 'rotated map', 'stale map and subscription callbacks', 'display snapshot', 'independent duplicate', 'point history', 'worker teardown', 'RTSP races']
+  return ['chart subscriptions', 'field discovery', 'expected goal manual input', 'camera', 'marker disposal', 'path TF', 'laser scan TF', 'rotated map', 'stale map and subscription callbacks', 'display snapshot', 'independent duplicate', 'point history', 'worker teardown', 'RTSP races']
 }

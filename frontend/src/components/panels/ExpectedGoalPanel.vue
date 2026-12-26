@@ -32,11 +32,19 @@
           <span class="axis-unit">m</span>
         </div>
         <input
-          type="number"
+          v-model="axisDrafts[axis.key]"
+          type="text"
+          inputmode="decimal"
+          autocomplete="off"
+          spellcheck="false"
           class="axis-input"
-          :step="stepSize"
-          :value="formatAxis(goal[axis.key])"
-          @change="onManualInput(axis.key, $event)"
+          :aria-label="`${axis.label} 目标坐标`"
+          @focus="onFieldFocus(axis.key)"
+          @input="onAxisInput(axis.key)"
+          @blur="onAxisBlur(axis.key)"
+          @keydown.enter.prevent="commitAxis(axis.key, $event)"
+          @keydown.up.prevent="nudge(axis.key, stepSize)"
+          @keydown.down.prevent="nudge(axis.key, -stepSize)"
         />
         <div class="axis-steppers">
           <button type="button" class="step-btn" :aria-label="`${axis.label} 减少 ${stepSize}`" @click="nudge(axis.key, -stepSize)">−</button>
@@ -60,12 +68,19 @@
       </div>
       <div class="yaw-input-wrap">
         <input
-          type="number"
+          v-model="yawDraft"
+          type="text"
+          inputmode="decimal"
+          autocomplete="off"
+          spellcheck="false"
           class="yaw-input"
-          :step="5"
-          :value="Number(normalizedGoal.yaw.toFixed(1))"
           aria-label="目标航向角"
-          @change="updateYaw($event.target?.value)"
+          @focus="onFieldFocus('yaw')"
+          @input="onYawInput"
+          @blur="onYawBlur"
+          @keydown.enter.prevent="commitYaw($event)"
+          @keydown.up.prevent="updateYaw(normalizedGoal.yaw + 5)"
+          @keydown.down.prevent="updateYaw(normalizedGoal.yaw - 5)"
         />
         <span>°</span>
       </div>
@@ -134,7 +149,7 @@
 </template>
 
 <script>
-import { computed, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 
 const createDefaultGoal = () => ({ topic: '', x: 0, y: 0, z: 1.5, yaw: 0 })
 const normalizeGoal = (goal) => ({
@@ -183,26 +198,153 @@ export default {
       return Number(n.toFixed(2))
     }
 
-    const updateCoordinate = (axis, value) => {
-      const num = Number(value)
-      const next = {
-        ...normalizedGoal.value,
-        [axis]: Number.isFinite(num) ? Number(num.toFixed(3)) : 0
-      }
-      emit('goal-update', next)
-      if (props.hasPreview) emit('goal-preview', next)
+    const formatYaw = (val) => {
+      const n = Number(val) || 0
+      return Number(n.toFixed(1))
     }
 
-    const updateYaw = (value) => {
+    const isCompleteNumberString = (raw) => {
+      const s = String(raw ?? '').trim()
+      return /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(s)
+    }
+
+    const axisDrafts = reactive({
+      x: String(formatAxis(normalizedGoal.value.x)),
+      y: String(formatAxis(normalizedGoal.value.y)),
+      z: String(formatAxis(normalizedGoal.value.z))
+    })
+    const yawDraft = ref(String(formatYaw(normalizedGoal.value.yaw)))
+    const focusedField = ref(null)
+
+    const syncDraftFromGoal = (axis, value) => {
+      axisDrafts[axis] = String(formatAxis(value))
+    }
+
+    const syncYawDraftFromGoal = (value) => {
+      yawDraft.value = String(formatYaw(value))
+    }
+
+    watch(
+      [
+        () => normalizedGoal.value.x,
+        () => normalizedGoal.value.y,
+        () => normalizedGoal.value.z,
+        () => normalizedGoal.value.yaw
+      ],
+      ([x, y, z, yaw]) => {
+        if (focusedField.value !== 'x') syncDraftFromGoal('x', x)
+        if (focusedField.value !== 'y') syncDraftFromGoal('y', y)
+        if (focusedField.value !== 'z') syncDraftFromGoal('z', z)
+        if (focusedField.value !== 'yaw') syncYawDraftFromGoal(yaw)
+      }
+    )
+
+    const normalizeYaw = (value) => {
       let deg = Number(value)
       if (!Number.isFinite(deg)) deg = 0
       deg = ((deg + 180) % 360 + 360) % 360 - 180
-      const next = { ...normalizedGoal.value, yaw: Number(deg.toFixed(1)) }
-      emit('goal-update', next)
-      if (props.hasPreview) emit('goal-preview', next)
+      return Number(deg.toFixed(1))
     }
 
-    const onManualInput = (axis, event) => updateCoordinate(axis, event.target?.value)
+    const updateCoordinate = (axis, value, { syncDraft = true } = {}) => {
+      const num = Number(value)
+      const sanitized = Number.isFinite(num) ? Number(num.toFixed(3)) : 0
+      if (syncDraft) syncDraftFromGoal(axis, sanitized)
+      if (sanitized === normalizedGoal.value[axis]) return normalizedGoal.value
+      const next = {
+        ...normalizedGoal.value,
+        [axis]: sanitized
+      }
+      emit('goal-update', next)
+      if (props.hasPreview) emit('goal-preview', next)
+      return next
+    }
+
+    const updateYaw = (value, { syncDraft = true } = {}) => {
+      const deg = normalizeYaw(value)
+      if (syncDraft) syncYawDraftFromGoal(deg)
+      if (deg === normalizedGoal.value.yaw) return normalizedGoal.value
+      const next = { ...normalizedGoal.value, yaw: deg }
+      emit('goal-update', next)
+      if (props.hasPreview) emit('goal-preview', next)
+      return next
+    }
+
+    const onFieldFocus = (field) => {
+      focusedField.value = field
+    }
+
+    const onAxisInput = (axis) => {
+      const raw = axisDrafts[axis]
+      if (!isCompleteNumberString(raw)) return
+      const num = Number(raw.trim())
+      if (!Number.isFinite(num)) return
+      updateCoordinate(axis, num, { syncDraft: false })
+    }
+
+    const commitAxis = (axis, keyEvent = null) => {
+      const raw = String(axisDrafts[axis] ?? '').trim()
+      const num = Number(raw)
+      if (raw !== '' && Number.isFinite(num)) {
+        updateCoordinate(axis, num, { syncDraft: true })
+      } else {
+        syncDraftFromGoal(axis, normalizedGoal.value[axis])
+      }
+      if (keyEvent?.target?.blur) keyEvent.target.blur()
+    }
+
+    const onAxisBlur = (axis) => {
+      commitAxis(axis)
+      if (focusedField.value === axis) focusedField.value = null
+    }
+
+    const onYawInput = () => {
+      const raw = yawDraft.value
+      if (!isCompleteNumberString(raw)) return
+      const num = Number(raw.trim())
+      if (!Number.isFinite(num)) return
+      updateYaw(num, { syncDraft: false })
+    }
+
+    const commitYaw = (keyEvent = null) => {
+      const raw = String(yawDraft.value ?? '').trim()
+      const num = Number(raw)
+      if (raw !== '' && Number.isFinite(num)) {
+        updateYaw(num, { syncDraft: true })
+      } else {
+        syncYawDraftFromGoal(normalizedGoal.value.yaw)
+      }
+      if (keyEvent?.target?.blur) keyEvent.target.blur()
+    }
+
+    const onYawBlur = () => {
+      commitYaw()
+      if (focusedField.value === 'yaw') focusedField.value = null
+    }
+
+    const buildCommittedGoal = () => {
+      const committed = { ...goalWithTopic() }
+      for (const axis of ['x', 'y', 'z']) {
+        const raw = String(axisDrafts[axis] ?? '').trim()
+        const num = Number(raw)
+        if (raw !== '' && Number.isFinite(num)) {
+          committed[axis] = Number(num.toFixed(3))
+          syncDraftFromGoal(axis, committed[axis])
+        } else {
+          syncDraftFromGoal(axis, committed[axis])
+        }
+      }
+      const rawYaw = String(yawDraft.value ?? '').trim()
+      const numYaw = Number(rawYaw)
+      if (rawYaw !== '' && Number.isFinite(numYaw)) {
+        committed.yaw = normalizeYaw(numYaw)
+        syncYawDraftFromGoal(committed.yaw)
+      } else {
+        syncYawDraftFromGoal(committed.yaw)
+      }
+      return committed
+    }
+
     const nudge = (axis, delta) => updateCoordinate(axis, (Number(normalizedGoal.value[axis]) || 0) + delta)
 
     const fillCurrentPose = () => {
@@ -212,8 +354,12 @@ export default {
         x: Number((Number(props.currentPose.x) || 0).toFixed(2)),
         y: Number((Number(props.currentPose.y) || 0).toFixed(2)),
         z: Number((Number(props.currentPose.z) || 0).toFixed(2)),
-        yaw: Number((Number(props.currentPose.yaw) || 0).toFixed(1))
+        yaw: normalizeYaw(Number(props.currentPose.yaw) || 0)
       }
+      syncDraftFromGoal('x', next.x)
+      syncDraftFromGoal('y', next.y)
+      syncDraftFromGoal('z', next.z)
+      syncYawDraftFromGoal(next.yaw)
       emit('goal-update', next)
       if (props.hasPreview) emit('goal-preview', next)
     }
@@ -222,28 +368,40 @@ export default {
       emit('goal-update', { ...normalizedGoal.value, topic: topic || '' })
     }
 
-    const previewGoal = () => emit('goal-preview', goalWithTopic())
+    const previewGoal = () => emit('goal-preview', buildCommittedGoal())
     const clearPreview = () => emit('goal-clear-preview')
 
     const publishGoal = () => {
       if (props.readOnly || props.publishing) return
-      emit('goal-publish', goalWithTopic())
+      emit('goal-publish', buildCommittedGoal())
     }
 
     const resetGoal = () => {
+      const next = { ...createDefaultGoal(), topic: normalizedGoal.value.topic }
+      syncDraftFromGoal('x', next.x)
+      syncDraftFromGoal('y', next.y)
+      syncDraftFromGoal('z', next.z)
+      syncYawDraftFromGoal(next.yaw)
       emit('goal-clear-preview')
-      emit('goal-update', { ...createDefaultGoal(), topic: normalizedGoal.value.topic })
+      emit('goal-update', next)
     }
 
     return {
       axes,
+      axisDrafts,
+      yawDraft,
       normalizedGoal,
       effectiveTopic,
       stepSize,
       stepOptions,
       yawPresets,
-      formatAxis,
-      onManualInput,
+      onFieldFocus,
+      onAxisInput,
+      onAxisBlur,
+      commitAxis,
+      onYawInput,
+      onYawBlur,
+      commitYaw,
       nudge,
       updateYaw,
       fillCurrentPose,
