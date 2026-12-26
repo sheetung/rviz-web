@@ -464,7 +464,7 @@ export default {
 
 .settings-section {
   border: 1px solid var(--border-muted);
-  background: var(--bg-elevated);
+  background: var(--surface-card);
   border-radius: 12px;
   padding: 11px 12px;
   display: grid;
@@ -509,7 +509,7 @@ export default {
   height: 34px;
   padding: 0 9px;
   border-radius: 8px;
-  background: var(--bg-input);
+  background: var(--surface-field);
   border: 1px solid var(--border-muted);
   cursor: pointer;
   transition: border-color 0.14s ease, background-color 0.14s ease;
@@ -608,7 +608,7 @@ export default {
   padding: 7px;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: var(--bg-input);
+  background: var(--surface-field);
   color: var(--text-secondary);
   font-size: 11.5px;
   font-weight: 500;
@@ -746,7 +746,7 @@ export default {
   display: grid;
   gap: 2px;
   padding: 8px 9px;
-  background: var(--bg-input);
+  background: var(--surface-field);
   border: 1px solid var(--border-muted);
   border-radius: 8px;
   min-width: 0;

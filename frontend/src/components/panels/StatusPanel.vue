@@ -231,7 +231,7 @@ export default {
   gap: 10px;
   padding: 9px 11px;
   border-radius: 10px;
-  background: var(--bg-elevated);
+  background: var(--surface-card);
   border: 1px solid var(--border-muted);
 }
 

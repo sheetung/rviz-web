@@ -610,7 +610,7 @@ export default {
   gap: 5px;
   border-radius: 7px;
   border: 1px solid var(--border);
-  background: var(--bg-elevated);
+  background: var(--surface-card);
   color: var(--text-primary);
   font-size: 11.5px;
   font-weight: 500;
@@ -692,7 +692,7 @@ export default {
   gap: 2px;
   padding: 2px;
   border-radius: 8px;
-  background: var(--bg-input);
+  background: var(--surface-field);
   border: 1px solid var(--border);
 }
 
@@ -742,7 +742,7 @@ export default {
   align-items: center;
   gap: 5px;
   padding: 0 4px 0 8px;
-  background: var(--neutral-05);
+  background: var(--surface-card);
   border: 1px solid var(--border);
   border-radius: 999px;
   color: var(--text-primary);

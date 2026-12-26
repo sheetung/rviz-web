@@ -1221,7 +1221,7 @@ export default {
 
 /* Shared frosted-glass island token with specular top highlight */
 .glass-surface {
-  background: var(--surface-glass-strong);
+  background: var(--surface-glass);
   backdrop-filter: blur(20px) saturate(155%);
   -webkit-backdrop-filter: blur(20px) saturate(155%);
   border: 1px solid var(--border-strong);
@@ -1736,7 +1736,7 @@ export default {
   gap: 3px;
   margin: 10px 10px 6px;
   padding: 3px;
-  background: var(--neutral-05);
+  background: var(--surface-field);
   border: 1px solid var(--border-muted);
   border-radius: 10px;
 }
@@ -1767,8 +1767,8 @@ export default {
 }
 
 .panel-navigation button[aria-pressed="true"] {
-  background: var(--bg-panel);
-  border-color: var(--border);
+  background: var(--surface-card);
+  border-color: var(--border-strong);
   color: var(--text-primary);
   font-weight: 600;
   box-shadow: var(--shadow-sm);
@@ -1804,12 +1804,21 @@ export default {
 
 .side-panels-container :deep(.workbench-panel-content) {
   overflow: visible;
+  padding: 6px 10px 10px;
+}
+
+.side-panels-container :deep(.gps-mini-panel .workbench-panel-content) {
+  padding-bottom: 5px;
+}
+
+.side-panels-container :deep(.goal-mini-panel .workbench-panel-content) {
+  padding-top: 5px;
 }
 
 .pose-goal-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  gap: 10px;
   flex: 0 0 auto;
   min-width: 0;
 }
@@ -1830,7 +1839,9 @@ export default {
 /* RTSP Popover */
 :global(.rtsp-connection-popper.el-popover) {
   padding: 14px;
-  background: var(--bg-panel) !important;
+  background: var(--surface-glass-solid) !important;
+  backdrop-filter: blur(20px) saturate(155%);
+  -webkit-backdrop-filter: blur(20px) saturate(155%);
   border-color: var(--border-strong) !important;
   box-shadow: var(--shadow-lg) !important;
   border-radius: 14px !important;

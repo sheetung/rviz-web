@@ -792,8 +792,8 @@ export default {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   padding: 9px 10px;
-  border-radius: 11px;
-  background: var(--bg-elevated);
+  border-radius: 12px;
+  background: var(--surface-card);
   border: 1px solid var(--border-muted);
   flex: 0 0 auto;
 }
@@ -814,8 +814,8 @@ export default {
 /* B. Vehicle & Trajectory Micro-Card */
 .vehicle-card {
   flex: 0 0 auto;
-  border-radius: 11px;
-  background: var(--bg-elevated);
+  border-radius: 12px;
+  background: var(--surface-card);
   border: 1px solid var(--border-muted);
   overflow: hidden;
 }
@@ -894,7 +894,7 @@ export default {
   gap: 8px;
   padding: 8px 10px 10px;
   border-top: 1px solid var(--border-muted);
-  background: var(--neutral-05);
+  background: var(--surface-field);
 }
 
 /* C. Layers Toolbar */
@@ -940,8 +940,8 @@ export default {
 }
 
 .layer-card {
-  border-radius: 11px;
-  background: var(--bg-elevated);
+  border-radius: 12px;
+  background: var(--surface-card);
   border: 1px solid var(--border-muted);
   overflow: hidden;
   transition: border-color 0.15s ease, background-color 0.15s ease;
@@ -1116,7 +1116,7 @@ export default {
   gap: 8px;
   padding: 10px 11px 9px;
   border-top: 1px solid var(--border-muted);
-  background: var(--neutral-05);
+  background: var(--surface-field);
 }
 
 .layer-notice {
@@ -1186,7 +1186,7 @@ export default {
   gap: 2px;
   padding: 2px;
   border-radius: 8px;
-  background: var(--bg-input);
+  background: var(--surface-field);
   border: 1px solid var(--border);
   overflow-x: auto;
 }
@@ -1228,7 +1228,7 @@ export default {
   padding: 2px;
   border-radius: 6px;
   border: 1px solid var(--border);
-  background: var(--bg-input);
+  background: var(--surface-field);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -1270,7 +1270,7 @@ export default {
   color: var(--text-primary);
   padding: 2px 5px;
   border-radius: 6px;
-  background: var(--bg-input);
+  background: var(--surface-field);
   border: 1px solid var(--border-muted);
   white-space: nowrap;
 }
@@ -1368,7 +1368,7 @@ export default {
   color: var(--text-muted);
   font-size: 11.5px;
   text-align: center;
-  background: var(--neutral-05);
+  background: var(--surface-card);
   border: 1px dashed var(--border);
   border-radius: 12px;
 }

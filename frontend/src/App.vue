@@ -124,17 +124,19 @@ export default {
   --bg-subtle: rgba(148, 163, 184, 0.08);
   --border-subtle: rgba(255, 255, 255, 0.08);
 
-  /* Translucent surfaces and effects */
-  --surface-glass: rgba(16, 22, 34, 0.78);
-  --surface-glass-strong: rgba(16, 22, 34, 0.88);
-  --surface-glass-solid: rgba(16, 22, 34, 0.96);
-  --surface-glass-muted: rgba(16, 22, 34, 0.62);
-  --surface-glass-soft: rgba(16, 22, 34, 0.42);
-  --surface-glass-faint: rgba(16, 22, 34, 0.28);
-  --surface-chart: rgba(7, 10, 16, 0.72);
+  /* Unified 3-tier frosted-glass surface tokens */
+  --surface-glass: rgba(13, 18, 29, 0.80);
+  --surface-glass-strong: rgba(13, 18, 29, 0.80);
+  --surface-glass-solid: rgba(14, 20, 32, 0.92);
+  --surface-glass-muted: rgba(13, 18, 29, 0.62);
+  --surface-glass-soft: rgba(13, 18, 29, 0.42);
+  --surface-glass-faint: rgba(13, 18, 29, 0.28);
+  --surface-card: rgba(255, 255, 255, 0.045);
+  --surface-field: rgba(6, 9, 15, 0.46);
+  --surface-chart: rgba(6, 9, 15, 0.46);
   --surface-overlay: rgba(10, 14, 22, 0.86);
-  --surface-tooltip: rgba(11, 15, 23, 0.82);
-  --surface-hint: rgba(11, 15, 23, 0.68);
+  --surface-tooltip: rgba(11, 15, 23, 0.86);
+  --surface-hint: rgba(11, 15, 23, 0.72);
   --neutral-05: rgba(255, 255, 255, 0.04);
   --neutral-10: rgba(255, 255, 255, 0.07);
   --neutral-15: rgba(255, 255, 255, 0.11);
@@ -274,13 +276,15 @@ export default {
   --accent-strong-50: rgba(79, 70, 229, 0.42);
   --bg-subtle: rgba(15, 23, 42, 0.04);
   --border-subtle: rgba(15, 23, 42, 0.09);
-  --surface-glass: rgba(255, 255, 255, 0.82);
-  --surface-glass-strong: rgba(255, 255, 255, 0.92);
-  --surface-glass-solid: rgba(255, 255, 255, 0.98);
+  --surface-glass: rgba(255, 255, 255, 0.84);
+  --surface-glass-strong: rgba(255, 255, 255, 0.84);
+  --surface-glass-solid: rgba(255, 255, 255, 0.94);
   --surface-glass-muted: rgba(248, 250, 252, 0.8);
   --surface-glass-soft: rgba(255, 255, 255, 0.64);
   --surface-glass-faint: rgba(255, 255, 255, 0.5);
-  --surface-chart: #ffffff;
+  --surface-card: rgba(15, 23, 42, 0.038);
+  --surface-field: rgba(255, 255, 255, 0.72);
+  --surface-chart: rgba(255, 255, 255, 0.72);
   --surface-overlay: rgba(248, 250, 252, 0.92);
   --surface-tooltip: rgba(15, 23, 42, 0.84);
   --surface-hint: rgba(241, 245, 249, 0.9);
@@ -363,8 +367,8 @@ body {
   height: 40px;
   padding: 0 12px;
   background: var(--surface-glass);
-  backdrop-filter: blur(18px) saturate(150%);
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(20px) saturate(155%);
+  -webkit-backdrop-filter: blur(20px) saturate(155%);
   border: 1px solid var(--border-strong);
   border-radius: 12px;
   box-shadow: var(--shadow-md), inset 0 1px 0 var(--glass-specular);
@@ -480,8 +484,8 @@ html.zen-mode .app-header {
   pointer-events: auto;
   height: 40px;
   background: var(--surface-glass);
-  backdrop-filter: blur(18px) saturate(150%);
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(20px) saturate(155%);
+  -webkit-backdrop-filter: blur(20px) saturate(155%);
   border: 1px solid var(--border-strong);
   border-radius: 12px;
   box-shadow: var(--shadow-md), inset 0 1px 0 var(--glass-specular);
@@ -626,7 +630,7 @@ html.zen-mode .app-header {
 
 .el-input__wrapper,
 .el-select__wrapper {
-  background: var(--bg-input) !important;
+  background: var(--surface-field) !important;
   border: 1px solid var(--border) !important;
   border-radius: var(--radius-sm) !important;
   box-shadow: none !important;
@@ -645,7 +649,7 @@ html.zen-mode .app-header {
 }
 
 .el-select .el-input__wrapper {
-  background: var(--bg-input) !important;
+  background: var(--surface-field) !important;
 }
 
 .el-popper.is-light,

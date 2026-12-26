@@ -262,9 +262,11 @@ export default {
 .goal-panel {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border-muted);
+  gap: 9px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-muted);
 }
 
 .goal-header {
@@ -308,7 +310,7 @@ export default {
   padding: 0 8px;
   border-radius: 6px;
   border: 1px solid var(--border);
-  background: var(--bg-elevated);
+  background: var(--surface-field);
   color: var(--text-secondary);
   font-size: 10.5px;
   cursor: pointer;
@@ -351,7 +353,7 @@ export default {
   gap: 4px;
   padding: 6px 6px 5px;
   border-radius: 10px;
-  background: var(--bg-elevated);
+  background: var(--surface-field);
   border: 1px solid var(--border-muted);
   border-top: 2px solid var(--accent);
   min-width: 0;
@@ -386,7 +388,7 @@ export default {
   padding: 0 5px;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: var(--bg-input);
+  background: var(--surface-card);
   color: var(--text-primary);
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -418,7 +420,7 @@ export default {
   height: 21px;
   border: 1px solid var(--border);
   border-radius: 5px;
-  background: var(--bg-header);
+  background: var(--surface-card);
   color: var(--text-primary);
   font-size: 13px;
   line-height: 1;
@@ -449,7 +451,7 @@ export default {
   padding: 0 5px 0 4px;
   height: 24px;
   border-radius: 6px;
-  background: var(--bg-input);
+  background: var(--surface-field);
   border: 1px solid var(--border);
   font-family: var(--font-mono);
   font-size: 10.5px;
@@ -494,7 +496,7 @@ export default {
   gap: 2px;
   padding: 2px;
   border-radius: 7px;
-  background: var(--bg-input);
+  background: var(--surface-field);
   border: 1px solid var(--border);
 }
 

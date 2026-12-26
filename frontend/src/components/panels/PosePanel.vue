@@ -418,7 +418,11 @@ export default {
 .pose-panel {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 9px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-muted);
   font-size: 12px;
 }
 
@@ -486,7 +490,7 @@ export default {
   flex: 0 0 auto;
   border-radius: 8px;
   border: 1px solid var(--border);
-  background: var(--bg-elevated);
+  background: var(--surface-field);
   color: var(--text-secondary);
   font-size: 11px;
   font-weight: 500;
@@ -517,8 +521,8 @@ export default {
   gap: 10px;
   align-items: center;
   padding: 9px 10px;
-  border-radius: 12px;
-  background: var(--bg-elevated);
+  border-radius: 10px;
+  background: var(--surface-field);
   border: 1px solid var(--border-muted);
 }
 
@@ -585,9 +589,11 @@ export default {
   position: relative;
   height: 28px;
   border-radius: 7px;
-  background: var(--bg-input);
+  background: var(--surface-field);
   border: 1px solid var(--border);
   overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
 }
 
 .compass-pointer {
@@ -604,22 +610,7 @@ export default {
 }
 
 .compass-fade {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 24px;
-  pointer-events: none;
-  z-index: 2;
-}
-
-.compass-fade.left {
-  left: 0;
-  background: linear-gradient(90deg, var(--bg-input), transparent);
-}
-
-.compass-fade.right {
-  right: 0;
-  background: linear-gradient(270deg, var(--bg-input), transparent);
+  display: none;
 }
 
 .compass-tape {
@@ -652,8 +643,8 @@ export default {
   flex-direction: column;
   gap: 3px;
   padding: 7px 8px 7px 11px;
-  border-radius: 9px;
-  background: var(--bg-elevated);
+  border-radius: 8px;
+  background: var(--surface-field);
   border: 1px solid var(--border-muted);
   min-width: 0;
   overflow: hidden;
