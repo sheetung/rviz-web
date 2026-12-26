@@ -47,7 +47,7 @@
       v-if="!loading && activeTool !== 'move' && hoverCursor.visible"
       class="cursor-coord-pill"
       :class="{ dragging: hoverCursor.dragging, 'is-pose': activeTool === '2d_pose' }"
-      :style="{ transform: `translate(${Math.round(hoverCursor.screenX + 18)}px, ${Math.round(hoverCursor.screenY + 18)}px)` }"
+      :style="cursorChipStyle"
       aria-hidden="true"
     >
       <span>{{ hoverCursor.x.toFixed(2) }}, {{ hoverCursor.y.toFixed(2) }}</span>
@@ -66,7 +66,7 @@
 </template>
 
 <script>
-import { ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import * as THREE from 'three'
 import { useRosClient } from '../../composables/useRosClient.js'
 import { useConnectionStore } from '../../composables/useConnectionStore.js'
@@ -327,6 +327,18 @@ export default {
       emit('goal-altitude-change', next)
     }
 
+    const cursorChipStyle = computed(() => {
+      const c = navigation.hoverCursor.value
+      const hudRightPx = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hud-right')) || 376
+      const canvasW = containerRef.value?.clientWidth || window.innerWidth
+      const nearRight = c.screenX > canvasW - hudRightPx - 190
+      const x = nearRight ? Math.max(78, Math.round(c.screenX - 18)) : Math.round(c.screenX + 18)
+      const y = Math.round(c.screenY + 18)
+      return {
+        transform: nearRight ? `translate(calc(${x}px - 100%), ${y}px)` : `translate(${x}px, ${y}px)`
+      }
+    })
+
     const getPerformanceStats = () => performanceStats.value
     let lastTime = 0
     let frameCount = 0
@@ -416,6 +428,7 @@ export default {
       hasGoalPreview: navigation.hasGoalPreview,
       onContainerPointerMove,
       onContainerPointerLeave,
+      cursorChipStyle,
       stepGoalAltitude,
       setGoalAltitude: navigation.setGoalAltitude,
       clearGoalPreview: navigation.clearGoalPreview,

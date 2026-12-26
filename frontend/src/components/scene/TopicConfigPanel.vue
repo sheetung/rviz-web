@@ -56,8 +56,8 @@
           {{ odomShortName || '未绑定' }}
         </span>
         <span class="mini-flags">
-          <span class="flag-dot" :class="{ on: showRobotModel }" title="无人机模型"></span>
-          <span class="flag-dot traj" :class="{ on: showTrajectory }" title="飞行轨迹"></span>
+          <span class="flag-dot" :class="{ on: showRobotModel && !!odomTopic }" :title="odomTopic && showRobotModel ? '无人机模型已开启' : '无人机模型未开启'"></span>
+          <span class="flag-dot traj" :class="{ on: showTrajectory && !!odomTopic }" :title="odomTopic && showTrajectory ? '飞行轨迹已开启' : '飞行轨迹未绑定'"></span>
         </span>
       </button>
 

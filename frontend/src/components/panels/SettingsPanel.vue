@@ -262,10 +262,14 @@ export default {
 
     const displayCount = computed(() => props.displaySnapshot.length)
 
-    const buildConfig = () => ({
-      ...props.settingsSnapshot,
-      displays: props.displaySnapshot
-    })
+    const buildConfig = () => {
+      const { yaw: _yaw, ...persistedGoal } = props.settingsSnapshot.goal || {}
+      return {
+        ...props.settingsSnapshot,
+        goal: persistedGoal,
+        displays: props.displaySnapshot
+      }
+    }
 
     watch(
       () => [props.settingsSnapshot, props.displaySnapshot],

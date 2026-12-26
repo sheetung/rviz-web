@@ -63,7 +63,7 @@
           type="number"
           class="yaw-input"
           :step="5"
-          :value="Math.round(normalizedGoal.yaw)"
+          :value="Number(normalizedGoal.yaw.toFixed(1))"
           aria-label="目标航向角"
           @change="updateYaw($event.target?.value)"
         />
@@ -90,7 +90,7 @@
     <div class="topic-row">
       <span class="topic-label">目标话题</span>
       <el-select
-        :model-value="goal.topic"
+        :model-value="effectiveTopic"
         size="small"
         filterable
         allow-create
@@ -112,7 +112,7 @@
     <div class="goal-actions">
       <div class="goal-actions-left">
         <el-button size="small" @click="resetGoal">重置</el-button>
-        <el-button v-if="hasPreview" size="small" text @click="clearPreview">清除信标</el-button>
+        <el-button v-if="hasPreview" size="small" @click="clearPreview">清除信标</el-button>
       </div>
       <div class="goal-actions-right">
         <el-button
@@ -134,7 +134,7 @@
 </template>
 
 <script>
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 
 const createDefaultGoal = () => ({ topic: '', x: 0, y: 0, z: 1.5, yaw: 0 })
 const normalizeGoal = (goal) => ({
@@ -169,16 +169,14 @@ export default {
       { key: 'z', label: 'Z' }
     ]
 
-    watch(
-      () => props.availableGoalTopics,
-      (list) => {
-        if (!normalizedGoal.value.topic && list?.length) {
-          const preferred = list.find(t => t.name === '/goal_pose') || list[0]
-          if (preferred?.name) emit('goal-update', { ...normalizedGoal.value, topic: preferred.name })
-        }
-      },
-      { immediate: true }
-    )
+    // Prefer configured topic; fall back to /goal_pose purely for UI/publish without dirtying workspace on load
+    const preferredGoalTopic = computed(() => {
+      const list = props.availableGoalTopics || []
+      if (!list.length) return ''
+      return (list.find(t => t.name === '/goal_pose') || list[0])?.name || ''
+    })
+    const effectiveTopic = computed(() => normalizedGoal.value.topic || preferredGoalTopic.value)
+    const goalWithTopic = () => ({ ...normalizedGoal.value, topic: effectiveTopic.value })
 
     const formatAxis = (val) => {
       const n = Number(val) || 0
@@ -224,12 +222,12 @@ export default {
       emit('goal-update', { ...normalizedGoal.value, topic: topic || '' })
     }
 
-    const previewGoal = () => emit('goal-preview', normalizedGoal.value)
+    const previewGoal = () => emit('goal-preview', goalWithTopic())
     const clearPreview = () => emit('goal-clear-preview')
 
     const publishGoal = () => {
       if (props.readOnly || props.publishing) return
-      emit('goal-publish', normalizedGoal.value)
+      emit('goal-publish', goalWithTopic())
     }
 
     const resetGoal = () => {
@@ -240,6 +238,7 @@ export default {
     return {
       axes,
       normalizedGoal,
+      effectiveTopic,
       stepSize,
       stepOptions,
       yawPresets,

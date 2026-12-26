@@ -793,8 +793,8 @@ export default {
       { id: 'zen', label: zenMode.value ? '退出禅模式 / 演示视图' : '进入禅模式 / 演示视图', shortcut: 'Z' },
       { id: 'chart', label: layout.showChartDock.value ? '收起实时曲线' : '展开实时曲线', shortcut: '' },
       { id: 'add-display', label: '添加 Display 图层…', shortcut: '' },
-      { id: 'panel-topics', label: '打开 Displays 面板', shortcut: '' },
-      { id: 'panel-pose', label: '打开位姿与目标面板', shortcut: '' },
+      { id: 'panel-topics', label: '打开图层面板', shortcut: '' },
+      { id: 'panel-pose', label: '打开位姿与目标', shortcut: '' },
       { id: 'panel-settings', label: '打开工作区与设置', shortcut: '' },
       { id: 'grid', label: sceneShowGrid.value ? '隐藏雷达地面网格' : '显示雷达地面网格', shortcut: '' },
       { id: 'axes', label: sceneShowAxes.value ? '隐藏坐标轴' : '显示坐标轴', shortcut: '' },
@@ -1854,14 +1854,14 @@ export default {
 
 .rtsp-connection-header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--border-muted);
 }
 
-.rtsp-connection-header > div {
+.rtsp-connection-header > div:first-child {
   min-width: 0;
   display: grid;
   gap: 3px;
@@ -1961,7 +1961,9 @@ export default {
   .side-section {
     width: min(var(--tablet-sidebar-width, 320px), 42vw);
   }
+}
 
+@media (max-width: 820px) {
   .vp-frame-chip,
   .vp-frame-sep {
     display: none;

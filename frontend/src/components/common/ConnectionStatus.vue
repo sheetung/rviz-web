@@ -27,10 +27,15 @@
             </div>
             <div class="status-subtitle" :title="connectionStore.wsUrl">{{ connectionStore.wsUrl }}</div>
           </div>
-          <button type="button" class="reconnect-btn" @click.stop="reconnect">
-            <el-icon :size="12"><Refresh /></el-icon>
-            重连
-          </button>
+          <div class="header-actions">
+            <button type="button" class="reconnect-btn" @click.stop="reconnect">
+              <el-icon :size="12"><Refresh /></el-icon>
+              重连
+            </button>
+            <button type="button" class="pop-close-btn" aria-label="关闭" @click.stop="closeDetails">
+              <el-icon :size="13"><Close /></el-icon>
+            </button>
+          </div>
         </div>
 
         <StatusPanel :compact="true" />
@@ -59,7 +64,7 @@
 
 <script>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { ArrowDown, Refresh } from '@element-plus/icons-vue'
+import { ArrowDown, Close, Refresh } from '@element-plus/icons-vue'
 import { useConnectionStore } from '../../composables/useConnectionStore'
 import StatusPanel from '../panels/StatusPanel.vue'
 
@@ -67,6 +72,7 @@ export default {
   name: 'ConnectionStatus',
   components: {
     ArrowDown,
+    Close,
     Refresh,
     StatusPanel
   },
@@ -270,6 +276,30 @@ export default {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+}
+
+.pop-close-btn {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.pop-close-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .reconnect-btn {

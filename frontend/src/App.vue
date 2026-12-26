@@ -828,7 +828,7 @@ button,
 
 @media (max-width: 1180px) {
   .workspace-pill {
-    max-width: 100px;
+    max-width: 150px;
   }
 
   .header-right .flight-telemetry .telemetry-item {
@@ -838,7 +838,7 @@ button,
   }
 }
 
-@media (max-width: 1040px) {
+@media (max-width: 960px) {
   .header-right .flight-telemetry {
     display: none;
   }
