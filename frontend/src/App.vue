@@ -235,7 +235,16 @@ export default {
   --el-border-color-lighter: var(--border-muted);
   --el-border-color-extra-light: var(--border-muted);
   --el-border-radius-base: var(--radius-sm);
+  --el-fill-color: var(--bg-elevated);
+  --el-fill-color-light: var(--bg-hover);
+  --el-fill-color-lighter: var(--bg-subtle);
+  --el-fill-color-extra-light: var(--neutral-05);
+  --el-fill-color-dark: var(--bg-active);
+  --el-fill-color-darker: var(--neutral-20);
   --el-fill-color-blank: var(--bg-input);
+  --el-disabled-bg-color: var(--neutral-05);
+  --el-disabled-text-color: var(--text-muted);
+  --el-disabled-border-color: var(--border-muted);
 }
 
 :root[data-theme='light'] {
@@ -680,14 +689,46 @@ html.zen-mode .app-header {
   color: var(--accent) !important;
 }
 
+.el-popper.is-light .el-popper__arrow::before,
+.el-popper .el-popper__arrow::before {
+  background: var(--surface-glass-solid) !important;
+  border-color: var(--border-strong) !important;
+}
+
+.el-select-dropdown__list {
+  padding: 4px 0 !important;
+}
+
 .el-select-dropdown__item {
   border-radius: 6px;
   margin: 0 4px;
+  color: var(--text-primary) !important;
+  background: transparent;
+}
+
+.el-select-dropdown__item.is-hovering,
+.el-select-dropdown__item.hover,
+.el-select-dropdown__item:hover {
+  background: var(--bg-hover) !important;
+  color: var(--text-primary) !important;
 }
 
 .el-select-dropdown__item.is-selected {
+  background: var(--accent-soft) !important;
   color: var(--accent) !important;
   font-weight: 600;
+}
+
+.el-select-dropdown__item.is-selected.is-hovering,
+.el-select-dropdown__item.is-selected:hover {
+  background: var(--accent-strong-20) !important;
+  color: var(--accent) !important;
+}
+
+.el-select-dropdown__item.is-disabled {
+  color: var(--text-muted) !important;
+  background: transparent !important;
+  opacity: 0.55;
 }
 
 .el-switch {
