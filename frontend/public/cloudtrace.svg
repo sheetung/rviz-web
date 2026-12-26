@@ -1,12 +1,70 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#115080"/>
-      <stop offset="1" stop-color="#007e89"/>
+    <linearGradient id="yj-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="52%" stop-color="#1e1b4b"/>
+      <stop offset="100%" stop-color="#312e81"/>
+    </linearGradient>
+    <radialGradient id="yj-glow" cx="0.72" cy="0.28" r="0.62">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.42"/>
+      <stop offset="55%" stop-color="#6366f1" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="yj-trail" x1="12" y1="46" x2="50" y2="16" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.18"/>
+      <stop offset="48%" stop-color="#60a5fa"/>
+      <stop offset="82%" stop-color="#a5b4fc"/>
+      <stop offset="100%" stop-color="#f8fafc"/>
+    </linearGradient>
+    <linearGradient id="yj-arrow" x1="40" y1="24" x2="53" y2="12" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7dd3fc"/>
+      <stop offset="100%" stop-color="#ffffff"/>
     </linearGradient>
   </defs>
-  <rect width="32" height="32" rx="8" fill="url(#sky)"/>
-  <path d="M21.7 8.7A9.7 9.7 0 1 0 21.7 23.3" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
-  <path d="m11 18 4.5-4 4 3 6-6" stroke="#84ffdf" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="25.5" cy="11" r="2.1" fill="#84ffdf"/>
+
+  <!-- Deep-space glass rounded badge -->
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#yj-bg)"/>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#yj-glow)"/>
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="15.25" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1.5"/>
+
+  <!-- Subtle spatial point-cloud arc ("云") -->
+  <g fill="#7dd3fc">
+    <circle cx="15" cy="24" r="1.8" opacity="0.45"/>
+    <circle cx="21" cy="18" r="2.2" opacity="0.68"/>
+    <circle cx="28" cy="15.5" r="2.0" opacity="0.58"/>
+    <circle cx="18" cy="31" r="1.5" opacity="0.35"/>
+    <circle cx="27" cy="25" r="1.8" opacity="0.52"/>
+    <circle cx="35" cy="21" r="1.5" opacity="0.42"/>
+    <circle cx="38" cy="44" r="1.8" opacity="0.45"/>
+    <circle cx="46" cy="39" r="2.1" opacity="0.62"/>
+    <circle cx="50" cy="31" r="1.5" opacity="0.38"/>
+    <circle cx="30" cy="47" r="1.4" opacity="0.30"/>
+  </g>
+
+  <!-- Sweeping aerodynamic trajectory ("迹") -->
+  <path
+    d="M12 46 C20 46 21 31 32 29 C40 27.5 43 22 48.5 16.5"
+    stroke="url(#yj-trail)"
+    stroke-width="4.2"
+    stroke-linecap="round"
+  />
+  <!-- Secondary fine orbit contour -->
+  <path
+    d="M16 49.5 C26 49 28 37 37 34"
+    stroke="#38bdf8"
+    stroke-opacity="0.35"
+    stroke-width="1.6"
+    stroke-linecap="round"
+    stroke-dasharray="2.5 3.5"
+  />
+
+  <!-- Origin anchor node -->
+  <circle cx="14" cy="45.8" r="2.4" fill="#38bdf8" opacity="0.82"/>
+
+  <!-- Precision drone / waypoint arrowhead at trajectory apex -->
+  <path
+    d="M52.5 12 L49.6 25.8 L45.2 20.6 L39.8 16.4 Z"
+    fill="url(#yj-arrow)"
+  />
+  <circle cx="51.2" cy="13.5" r="2.1" fill="#ffffff" opacity="0.9"/>
 </svg>

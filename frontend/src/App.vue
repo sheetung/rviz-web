@@ -3,8 +3,11 @@
     <div class="app-header">
       <div class="header-left">
         <div class="app-logo">
-          <img class="logo-icon" src="/cloudtrace.svg" width="26" height="26" alt="" />
-          <h1 class="app-title">{{ productName }}</h1>
+          <img class="logo-icon" src="/cloudtrace.svg?v=2" width="27" height="27" alt="云迹" />
+          <div class="brand-text">
+            <h1 class="app-title">{{ brandDisplayName }}</h1>
+            <span class="app-subtitle">{{ productName }}</span>
+          </div>
         </div>
         <button
           v-if="configStatusStore.currentConfigName"
@@ -37,7 +40,7 @@ import ConnectionStatus from './components/common/ConnectionStatus.vue'
 import FlightTelemetry from './components/common/FlightTelemetry.vue'
 import { useConfigStatusStore } from './composables/useConfigStatusStore'
 import { useConnectionStore } from './composables/useConnectionStore'
-import { productName } from './config/brand.js'
+import { brandDisplayName, productName } from './config/brand.js'
 import { applyAccent, getSavedAccent } from './utils/accentTheme.js'
 
 export default {
@@ -48,7 +51,7 @@ export default {
     FlightTelemetry
   },
   setup() {
-    document.title = `${productName} · ROS 可视化工作台`
+    document.title = `${brandDisplayName} · ${productName} 空间可视化工作台`
     applyAccent(getSavedAccent())
     const connectionStore = useConnectionStore()
     const configStatusStore = useConfigStatusStore()
@@ -65,7 +68,7 @@ export default {
       connectionStore.disconnect()
     })
 
-    return { productName, configStatusStore, openWorkspaceSettings }
+    return { brandDisplayName, productName, configStatusStore, openWorkspaceSettings }
   }
 }
 </script>
@@ -386,13 +389,33 @@ html.zen-mode .app-header {
   box-shadow: 0 4px 12px -4px var(--accent-strong-50);
 }
 
+.brand-text {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
 .app-title {
   margin: 0;
-  font-size: 14px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
   color: var(--text-primary);
   line-height: 1;
+}
+
+.app-subtitle {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  letter-spacing: 0.01em;
+}
+
+@media (max-width: 760px) {
+  .app-subtitle {
+    display: none;
+  }
 }
 
 .workspace-pill {

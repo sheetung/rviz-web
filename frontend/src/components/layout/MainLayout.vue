@@ -80,11 +80,11 @@
         <button
           type="button"
           class="rail-btn rail-brand"
-          title="CloudTrace · 切换右侧面板"
+          title="云迹 · CloudTrace · 切换右侧面板"
           aria-label="切换右侧面板"
           @click="toggleSidebar"
         >
-          <img src="/cloudtrace.svg" width="22" height="22" alt="" />
+          <img src="/cloudtrace.svg?v=2" width="26" height="26" alt="云迹" />
         </button>
 
         <div class="rail-sep" aria-hidden="true"></div>
@@ -93,11 +93,11 @@
           type="button"
           class="rail-btn"
           :class="{ active: !sidebarCollapsed && activePanel === 'topics' }"
-          title="Displays 显示图层"
-          aria-label="Displays 显示图层"
+          title="图层工作台"
+          aria-label="图层工作台"
           @click="openRailPanel('topics')"
         >
-          <el-icon :size="18"><Menu /></el-icon>
+          <WorkbenchIcon name="layers" :size="18" />
         </button>
 
         <button
@@ -108,7 +108,7 @@
           aria-label="位姿与目标"
           @click="openRailPanel('poseGoal')"
         >
-          <el-icon :size="18"><Aim /></el-icon>
+          <WorkbenchIcon name="attitude" :size="18" />
         </button>
 
         <button
@@ -119,7 +119,7 @@
           aria-label="实时数据曲线"
           @click="toggleChartDock"
         >
-          <el-icon :size="18"><DataAnalysis /></el-icon>
+          <WorkbenchIcon name="waveform" :size="18" />
         </button>
 
         <el-popover
@@ -138,7 +138,7 @@
               title="RTSP 视频"
               aria-label="RTSP 视频"
             >
-              <el-icon :size="18"><Monitor /></el-icon>
+              <WorkbenchIcon name="stream" :size="18" />
               <span
                 v-if="showRtspVideo"
                 class="rail-live-dot"
@@ -206,7 +206,7 @@
           aria-label="工作区与设置"
           @click="openRailPanel('settings')"
         >
-          <el-icon :size="18"><Setting /></el-icon>
+          <WorkbenchIcon name="workspace" :size="18" />
         </button>
 
         <div class="rail-spacer"></div>
@@ -218,7 +218,7 @@
           aria-label="命令面板"
           @click="openCommandPalette"
         >
-          <el-icon :size="17"><Search /></el-icon>
+          <WorkbenchIcon name="command" :size="17" />
         </button>
 
         <button
@@ -229,7 +229,7 @@
           aria-label="禅模式"
           @click="toggleZenMode"
         >
-          <el-icon :size="17"><FullScreen /></el-icon>
+          <WorkbenchIcon name="zen" :size="17" />
         </button>
 
         <button
@@ -239,10 +239,7 @@
           :aria-label="isLightTheme ? '切换到深色主题' : '切换到浅色主题'"
           @click="toggleThemeQuick"
         >
-          <el-icon :size="18">
-            <Moon v-if="isLightTheme" />
-            <Sunny v-else />
-          </el-icon>
+          <WorkbenchIcon :name="isLightTheme ? 'moon' : 'sun'" :size="18" />
         </button>
 
         <button
@@ -252,10 +249,7 @@
           :aria-label="sidebarCollapsed ? '展开右侧面板' : '收起右侧面板'"
           @click="toggleSidebar"
         >
-          <el-icon :size="16">
-            <ArrowLeft v-if="sidebarCollapsed" />
-            <ArrowRight v-else />
-          </el-icon>
+          <WorkbenchIcon :name="sidebarCollapsed ? 'panel-expand' : 'panel-collapse'" :size="17" />
         </button>
       </nav>
 
@@ -269,7 +263,7 @@
           aria-label="移动相机"
           @click="activateSceneTool('move')"
         >
-          <el-icon :size="16"><VideoCamera /></el-icon>
+          <WorkbenchIcon name="orbit" :size="17" />
           <span class="float-tool-kbd">M</span>
         </button>
         <button
@@ -281,7 +275,7 @@
           aria-label="2D 目标"
           @click="activateSceneTool('2d_goal')"
         >
-          <el-icon :size="16"><Flag /></el-icon>
+          <WorkbenchIcon name="goal-target" :size="17" />
           <span class="float-tool-kbd">G</span>
         </button>
         <button
@@ -293,7 +287,7 @@
           aria-label="2D 初始位姿"
           @click="activateSceneTool('2d_pose')"
         >
-          <el-icon :size="16"><Location /></el-icon>
+          <WorkbenchIcon name="pose-pin" :size="17" />
           <span class="float-tool-kbd">P</span>
         </button>
       </div>
@@ -307,7 +301,7 @@
           aria-label="刷新点云"
           @click="refreshPointClouds"
         >
-          <el-icon :size="15"><Refresh /></el-icon>
+          <WorkbenchIcon name="refresh" :size="16" />
         </button>
         <button
           type="button"
@@ -317,7 +311,7 @@
           aria-label="切换网格"
           @click="toggleGrid"
         >
-          <el-icon :size="15"><Grid /></el-icon>
+          <WorkbenchIcon name="grid" :size="16" />
         </button>
         <button
           type="button"
@@ -327,11 +321,11 @@
           aria-label="切换坐标轴"
           @click="toggleAxes"
         >
-          <el-icon :size="15"><Connection /></el-icon>
+          <WorkbenchIcon name="axes" :size="16" />
         </button>
         <el-dropdown trigger="click" placement="top-start" popper-class="compact-view-popper" @command="setSceneViewPreset">
           <button type="button" class="vp-btn vp-dropdown-btn" title="视角预设" aria-label="视角预设">
-            <el-icon :size="15"><View /></el-icon>
+            <WorkbenchIcon name="camera-view" :size="16" />
             <el-icon :size="10" class="dropdown-caret"><ArrowDown /></el-icon>
           </button>
           <template #dropdown>
@@ -361,7 +355,7 @@
           aria-label="重置相机"
           @click="resetSceneCamera"
         >
-          <el-icon :size="15"><RefreshLeft /></el-icon>
+          <WorkbenchIcon name="reset-home" :size="16" />
         </button>
         <span class="vp-sep" aria-hidden="true"></span>
         <button
@@ -371,7 +365,7 @@
           aria-label="截图"
           @click="captureSceneScreenshot"
         >
-          <el-icon :size="15"><Camera /></el-icon>
+          <WorkbenchIcon name="screenshot" :size="16" />
         </button>
         <button
           type="button"
@@ -382,7 +376,7 @@
           @click="toggleSceneRecording"
         >
           <span v-if="!isSceneRecording" class="rec-ring" aria-hidden="true"></span>
-          <el-icon v-else :size="14"><VideoPause /></el-icon>
+          <WorkbenchIcon v-else name="stop-rec" :size="14" />
         </button>
         <span class="vp-sep vp-frame-sep" aria-hidden="true"></span>
         <el-dropdown
@@ -589,10 +583,8 @@
 
 <script>
 import { ref, computed, nextTick, defineAsyncComponent, watchEffect, onBeforeUnmount } from 'vue'
-import {
-  Aim, ArrowDown, ArrowLeft, ArrowRight, Camera, Close, Connection, DataAnalysis, Flag, FullScreen, Grid,
-  Location, Menu, Monitor, Moon, Refresh, RefreshLeft, Search, Setting, Sunny, VideoCamera, VideoPause, View
-} from '@element-plus/icons-vue'
+import { ArrowDown, Close } from '@element-plus/icons-vue'
+import WorkbenchIcon from '../common/WorkbenchIcon.vue'
 
 import Scene3D from '../scene/Scene3D.vue'
 import OrientationGizmo from '../scene/OrientationGizmo.vue'
@@ -616,29 +608,9 @@ import { DEFAULT_SIDE_PANEL_HEIGHTS, useWorkbenchLayout } from '../../composable
 export default {
   name: 'MainLayout',
   components: {
-    Aim,
     ArrowDown,
-    ArrowLeft,
-    ArrowRight,
-    Camera,
     Close,
-    Connection,
-    DataAnalysis,
-    Flag,
-    FullScreen,
-    Grid,
-    Location,
-    Menu,
-    Monitor,
-    Moon,
-    Refresh,
-    RefreshLeft,
-    Search,
-    Setting,
-    Sunny,
-    VideoCamera,
-    VideoPause,
-    View,
+    WorkbenchIcon,
     Scene3D,
     OrientationGizmo,
     CommandPalette,
