@@ -5,9 +5,10 @@
     tabindex="0"
     @pointerdown.capture="focusSceneCanvas"
     @pointerdown="navigationPointer.start"
-    @pointermove="navigationPointer.move"
+    @pointermove="onContainerPointerMove"
     @pointerup="navigationPointer.end"
     @pointercancel="navigationPointer.cancel"
+    @pointerleave="onContainerPointerLeave"
     @lostpointercapture="navigationPointer.cancel"
   >
     <!-- 加载指示器 -->
@@ -18,11 +19,40 @@
       <span>初始化 3D 场景...</span>
     </div>
 
-    <div v-if="!loading && activeTool !== 'move'" class="active-tool-banner" role="status">
-      <span class="banner-dot" aria-hidden="true"></span>
-      <strong>{{ activeToolLabel }}</strong>
-      <small>{{ toolHint }}</small>
-      <button type="button" class="cancel-navigation" @pointerdown.stop @click.stop="cancelNavigationSelection">取消 (Esc)</button>
+    <!-- Centered within the open 3D canvas (never collides with OrientationGizmo!) -->
+    <div v-if="!loading && activeTool !== 'move'" class="active-tool-banner-wrap">
+      <div class="active-tool-banner" :class="`tool-${activeTool}`" role="status">
+        <span class="banner-dot" aria-hidden="true"></span>
+        <strong>{{ activeToolLabel }}</strong>
+        <span class="banner-divider" aria-hidden="true"></span>
+        <span v-if="hoverCursor.visible" class="banner-coords">
+          X {{ hoverCursor.x.toFixed(2) }} · Y {{ hoverCursor.y.toFixed(2) }}
+          <template v-if="hoverCursor.dragging"> · {{ hoverCursor.yawDeg }}°</template>
+        </span>
+        <small v-else>{{ toolHint }}</small>
+
+        <div v-if="activeTool === '2d_goal'" class="banner-alt-control" @pointerdown.stop>
+          <span class="alt-label">高度</span>
+          <button type="button" class="alt-btn" aria-label="降低目标高度" @click.stop="stepGoalAltitude(-0.5)">−</button>
+          <span class="alt-val">{{ goalAltitude.toFixed(1) }}m</span>
+          <button type="button" class="alt-btn" aria-label="提高目标高度" @click.stop="stepGoalAltitude(0.5)">+</button>
+        </div>
+
+        <button type="button" class="cancel-navigation" @pointerdown.stop @click.stop="cancelNavigationSelection">取消 (Esc)</button>
+      </div>
+    </div>
+
+    <!-- Live cursor-following coordinate chip -->
+    <div
+      v-if="!loading && activeTool !== 'move' && hoverCursor.visible"
+      class="cursor-coord-pill"
+      :class="{ dragging: hoverCursor.dragging, 'is-pose': activeTool === '2d_pose' }"
+      :style="{ transform: `translate(${Math.round(hoverCursor.screenX + 18)}px, ${Math.round(hoverCursor.screenY + 18)}px)` }"
+      aria-hidden="true"
+    >
+      <span>{{ hoverCursor.x.toFixed(2) }}, {{ hoverCursor.y.toFixed(2) }}</span>
+      <span v-if="activeTool === '2d_goal'" class="coord-alt">Z {{ hoverCursor.z.toFixed(1) }}m</span>
+      <span v-if="hoverCursor.dragging" class="coord-yaw">∠ {{ hoverCursor.yawDeg }}°</span>
     </div>
 
     <div class="tool-hint" v-show="!loading && (activeTool === 'move' || followFrameHint)">
@@ -59,7 +89,7 @@ import { createPosePublisher } from '../../scene/tools/posePublisher.js'
 
 export default {
   name: 'Scene3D',
-  emits: ['object-selected', 'camera-moved', 'display-status', 'tool-change', 'recording-change', 'frame-list-change'],
+  emits: ['object-selected', 'camera-moved', 'display-status', 'tool-change', 'recording-change', 'frame-list-change', 'goal-selected', 'goal-altitude-change'],
   setup(props, { emit }) {
     const rosClient = useRosClient()
     const connectionStore = useConnectionStore()
@@ -282,6 +312,21 @@ export default {
       return debugInfo
     }
 
+    const onContainerPointerMove = (event) => {
+      navigation.navigationPointer.move(event)
+      navigation.onPointerHoverMove(event)
+    }
+
+    const onContainerPointerLeave = () => {
+      navigation.onPointerHoverLeave()
+    }
+
+    const stepGoalAltitude = (delta) => {
+      const next = Math.max(0, Math.min(30, Number((navigation.goalAltitude.value + delta).toFixed(2))))
+      navigation.setGoalAltitude(next)
+      emit('goal-altitude-change', next)
+    }
+
     const getPerformanceStats = () => performanceStats.value
     let lastTime = 0
     let frameCount = 0
@@ -290,10 +335,11 @@ export default {
       animationId = requestAnimationFrame(animate)
       const elapsed = lastTime > 0 ? Math.max(0, currentTime - lastTime) : 0
       lastTime = currentTime
-      robot.updateRobotPoseAnimation(Math.min(elapsed, 100))
-      view.updateCameraTransition(Math.min(elapsed, 100))
+      const clampedDt = Math.min(elapsed, 100)
+      robot.updateRobotPoseAnimation(clampedDt)
+      view.updateCameraTransition(clampedDt)
       view.controls.update()
-      navigation.updateSelection()
+      navigation.updateSelection(clampedDt)
       view.renderer.render(scene, view.camera)
 
       frameCount++
@@ -365,6 +411,14 @@ export default {
       activeTool: navigation.activeTool,
       activeToolLabel: navigation.activeToolLabel,
       toolHint: navigation.toolHint,
+      goalAltitude: navigation.goalAltitude,
+      hoverCursor: navigation.hoverCursor,
+      hasGoalPreview: navigation.hasGoalPreview,
+      onContainerPointerMove,
+      onContainerPointerLeave,
+      stepGoalAltitude,
+      setGoalAltitude: navigation.setGoalAltitude,
+      clearGoalPreview: navigation.clearGoalPreview,
       followFrameHint,
       navigationPointer: navigation.navigationPointer,
       cancelNavigationSelection: navigation.cancelNavigationSelection,
@@ -473,47 +527,178 @@ export default {
   100% { transform: rotate(360deg); }
 }
 
-.active-tool-banner {
+.active-tool-banner-wrap {
   position: absolute;
   top: 62px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: var(--hud-left, 76px);
+  right: calc(var(--hud-right, 376px) + 96px);
   z-index: 48;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.active-tool-banner {
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 6px 8px 6px 14px;
+  gap: 8px;
+  padding: 5px 7px 5px 12px;
   border-radius: 999px;
   background: var(--surface-glass-solid);
-  backdrop-filter: blur(18px) saturate(150%);
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
-  border: 1px solid var(--accent-strong-50);
-  box-shadow: var(--shadow-lg), 0 0 0 1px var(--accent-soft);
+  backdrop-filter: blur(18px) saturate(155%);
+  -webkit-backdrop-filter: blur(18px) saturate(155%);
+  border: 1px solid color-mix(in srgb, var(--warning) 48%, transparent);
+  box-shadow: var(--shadow-lg), 0 0 0 1px var(--warning-soft);
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: 11.5px;
   white-space: nowrap;
-  max-width: calc(100% - 140px);
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.active-tool-banner.tool-2d_pose {
+  border-color: color-mix(in srgb, var(--info) 48%, transparent);
+  box-shadow: var(--shadow-lg), 0 0 0 1px color-mix(in srgb, var(--info) 18%, transparent);
 }
 
 .active-tool-banner .banner-dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  background: var(--warning);
+  box-shadow: 0 0 0 3px var(--warning-soft);
   flex: 0 0 auto;
+  animation: beaconPulse 1.4s ease-in-out infinite;
+}
+
+.active-tool-banner.tool-2d_pose .banner-dot {
+  background: var(--info);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--info) 20%, transparent);
+}
+
+@keyframes beaconPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.25); opacity: 0.72; }
 }
 
 .active-tool-banner strong {
-  color: var(--accent);
+  color: var(--warning);
   font-weight: 650;
+  flex: 0 0 auto;
+}
+
+.active-tool-banner.tool-2d_pose strong {
+  color: var(--info);
+}
+
+.banner-divider {
+  width: 1px;
+  height: 14px;
+  background: var(--border);
+  flex: 0 0 auto;
+}
+
+.banner-coords {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--text-primary);
+  flex: 0 0 auto;
 }
 
 .active-tool-banner small {
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: 11px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.banner-alt-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 4px 2px 7px;
+  border-radius: 999px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  flex: 0 0 auto;
+}
+
+.alt-label {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  margin-right: 2px;
+}
+
+.alt-btn {
+  width: 19px;
+  height: 19px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.alt-btn:hover {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.alt-val {
+  min-width: 34px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.cursor-coord-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 46;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface-glass-solid);
+  backdrop-filter: blur(12px);
+  border: 1px solid color-mix(in srgb, var(--warning) 48%, transparent);
+  box-shadow: var(--shadow-md);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cursor-coord-pill.is-pose {
+  border-color: color-mix(in srgb, var(--info) 48%, transparent);
+}
+
+.cursor-coord-pill.dragging {
+  box-shadow: var(--shadow-lg), 0 0 0 1px var(--warning-soft);
+}
+
+.coord-alt {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.coord-yaw {
+  color: var(--accent);
+  font-weight: 650;
 }
 
 .tool-hint {

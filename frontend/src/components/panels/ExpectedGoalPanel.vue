@@ -10,16 +10,17 @@
           type="button"
           class="mini-link-btn"
           :disabled="!currentPose"
-          title="将无人机当前位置填入目标坐标"
+          title="将无人机当前位置与航向填入目标"
           @click="fillCurrentPose"
         >填入当前</button>
         <button
           type="button"
           class="mini-link-btn accent"
+          :class="{ 'is-picking': activeTool === '2d_goal' }"
           :disabled="readOnly"
-          title="切换到 2D 目标工具，在 3D 画布中点击并拖拽方向"
+          title="在 3D 画布中悬停选点并拖拽设置航向 (G)"
           @click="$emit('activate-goal-tool')"
-        >画布选点 (G)</button>
+        >{{ activeTool === '2d_goal' ? '选点中… (Esc)' : '画布选点 (G)' }}</button>
       </div>
     </div>
 
@@ -41,6 +42,32 @@
           <button type="button" class="step-btn" :aria-label="`${axis.label} 减少 ${stepSize}`" @click="nudge(axis.key, -stepSize)">−</button>
           <button type="button" class="step-btn" :aria-label="`${axis.label} 增加 ${stepSize}`" @click="nudge(axis.key, stepSize)">+</button>
         </div>
+      </div>
+    </div>
+
+    <!-- Yaw Heading Presets + Numeric Input -->
+    <div class="yaw-bar">
+      <span class="step-label">航向 Yaw</span>
+      <div class="step-pills" role="radiogroup" aria-label="快捷航向">
+        <button
+          v-for="ang in yawPresets"
+          :key="ang"
+          type="button"
+          class="step-pill"
+          :class="{ active: Math.round(normalizedGoal.yaw) === ang }"
+          @click="updateYaw(ang)"
+        >{{ ang }}°</button>
+      </div>
+      <div class="yaw-input-wrap">
+        <input
+          type="number"
+          class="yaw-input"
+          :step="5"
+          :value="Math.round(normalizedGoal.yaw)"
+          aria-label="目标航向角"
+          @change="updateYaw($event.target?.value)"
+        />
+        <span>°</span>
       </div>
     </div>
 
@@ -83,13 +110,16 @@
 
     <!-- Footer Actions -->
     <div class="goal-actions">
-      <el-button size="small" @click="resetGoal">重置</el-button>
+      <div class="goal-actions-left">
+        <el-button size="small" @click="resetGoal">重置</el-button>
+        <el-button v-if="hasPreview" size="small" text @click="clearPreview">清除信标</el-button>
+      </div>
       <div class="goal-actions-right">
         <el-button
           size="small"
-          :class="{ 'is-preview-on': previewActive }"
+          :class="{ 'is-preview-on': hasPreview }"
           @click="previewGoal"
-        >{{ previewActive ? '更新预览' : '3D 预览' }}</el-button>
+        >{{ hasPreview ? '更新信标' : '3D 预览' }}</el-button>
         <el-button
           size="small"
           type="primary"
@@ -106,12 +136,13 @@
 <script>
 import { computed, ref, watch } from 'vue'
 
-const createDefaultGoal = () => ({ topic: '', x: 0, y: 0, z: 0 })
+const createDefaultGoal = () => ({ topic: '', x: 0, y: 0, z: 1.5, yaw: 0 })
 const normalizeGoal = (goal) => ({
   topic: typeof goal?.topic === 'string' ? goal.topic.trim() : '',
   x: Number(goal?.x) || 0,
   y: Number(goal?.y) || 0,
-  z: Number(goal?.z) || 0
+  z: Number.isFinite(Number(goal?.z)) ? Number(goal.z) : 0,
+  yaw: Number(goal?.yaw) || 0
 })
 
 export default {
@@ -122,21 +153,22 @@ export default {
     goal: { type: Object, default: () => createDefaultGoal() },
     fixedFrame: { type: String, default: 'map' },
     availableGoalTopics: { type: Array, default: () => [] },
-    currentPose: { type: Object, default: null }
+    currentPose: { type: Object, default: null },
+    activeTool: { type: String, default: 'move' },
+    hasPreview: { type: Boolean, default: false }
   },
-  emits: ['goal-update', 'goal-preview', 'goal-publish', 'activate-goal-tool'],
+  emits: ['goal-update', 'goal-preview', 'goal-publish', 'goal-clear-preview', 'activate-goal-tool'],
   setup(props, { emit }) {
     const normalizedGoal = computed(() => normalizeGoal(props.goal))
     const stepSize = ref(0.5)
     const stepOptions = [0.1, 0.5, 1, 5]
-    const previewActive = ref(false)
+    const yawPresets = [0, 90, 180, -90]
     const axes = [
       { key: 'x', label: 'X' },
       { key: 'y', label: 'Y' },
       { key: 'z', label: 'Z' }
     ]
 
-    // Auto-select /goal_pose if nothing is chosen yet and it exists live
     watch(
       () => props.availableGoalTopics,
       (list) => {
@@ -155,38 +187,45 @@ export default {
 
     const updateCoordinate = (axis, value) => {
       const num = Number(value)
-      emit('goal-update', {
+      const next = {
         ...normalizedGoal.value,
         [axis]: Number.isFinite(num) ? Number(num.toFixed(3)) : 0
-      })
+      }
+      emit('goal-update', next)
+      if (props.hasPreview) emit('goal-preview', next)
     }
 
-    const onManualInput = (axis, event) => {
-      updateCoordinate(axis, event.target?.value)
+    const updateYaw = (value) => {
+      let deg = Number(value)
+      if (!Number.isFinite(deg)) deg = 0
+      deg = ((deg + 180) % 360 + 360) % 360 - 180
+      const next = { ...normalizedGoal.value, yaw: Number(deg.toFixed(1)) }
+      emit('goal-update', next)
+      if (props.hasPreview) emit('goal-preview', next)
     }
 
-    const nudge = (axis, delta) => {
-      updateCoordinate(axis, (Number(normalizedGoal.value[axis]) || 0) + delta)
-    }
+    const onManualInput = (axis, event) => updateCoordinate(axis, event.target?.value)
+    const nudge = (axis, delta) => updateCoordinate(axis, (Number(normalizedGoal.value[axis]) || 0) + delta)
 
     const fillCurrentPose = () => {
       if (!props.currentPose) return
-      emit('goal-update', {
+      const next = {
         ...normalizedGoal.value,
         x: Number((Number(props.currentPose.x) || 0).toFixed(2)),
         y: Number((Number(props.currentPose.y) || 0).toFixed(2)),
-        z: Number((Number(props.currentPose.z) || 0).toFixed(2))
-      })
+        z: Number((Number(props.currentPose.z) || 0).toFixed(2)),
+        yaw: Number((Number(props.currentPose.yaw) || 0).toFixed(1))
+      }
+      emit('goal-update', next)
+      if (props.hasPreview) emit('goal-preview', next)
     }
 
     const updateTopic = (topic) => {
       emit('goal-update', { ...normalizedGoal.value, topic: topic || '' })
     }
 
-    const previewGoal = () => {
-      previewActive.value = true
-      emit('goal-preview', normalizedGoal.value)
-    }
+    const previewGoal = () => emit('goal-preview', normalizedGoal.value)
+    const clearPreview = () => emit('goal-clear-preview')
 
     const publishGoal = () => {
       if (props.readOnly || props.publishing) return
@@ -194,21 +233,24 @@ export default {
     }
 
     const resetGoal = () => {
-      previewActive.value = false
+      emit('goal-clear-preview')
       emit('goal-update', { ...createDefaultGoal(), topic: normalizedGoal.value.topic })
     }
 
     return {
       axes,
+      normalizedGoal,
       stepSize,
       stepOptions,
-      previewActive,
+      yawPresets,
       formatAxis,
       onManualInput,
       nudge,
+      updateYaw,
       fillCurrentPose,
       updateTopic,
       previewGoal,
+      clearPreview,
       publishGoal,
       resetGoal
     }
@@ -220,7 +262,7 @@ export default {
 .goal-panel {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
   padding-top: 8px;
   border-top: 1px solid var(--border-muted);
 }
@@ -229,7 +271,7 @@ export default {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
@@ -262,8 +304,8 @@ export default {
 }
 
 .mini-link-btn {
-  height: 22px;
-  padding: 0 7px;
+  height: 23px;
+  padding: 0 8px;
   border-radius: 6px;
   border: 1px solid var(--border);
   background: var(--bg-elevated);
@@ -282,7 +324,14 @@ export default {
   background: var(--accent-soft);
   border-color: var(--accent-strong-30);
   color: var(--accent);
-  font-weight: 500;
+  font-weight: 550;
+}
+
+.mini-link-btn.accent.is-picking {
+  background: var(--warning-soft);
+  border-color: color-mix(in srgb, var(--warning) 55%, transparent);
+  color: var(--warning);
+  font-weight: 600;
 }
 
 .mini-link-btn:disabled {
@@ -300,7 +349,7 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 7px 7px 6px;
+  padding: 6px 6px 5px;
   border-radius: 10px;
   background: var(--bg-elevated);
   border: 1px solid var(--border-muted);
@@ -333,7 +382,7 @@ export default {
 
 .axis-input {
   width: 100%;
-  height: 28px;
+  height: 27px;
   padding: 0 5px;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -341,7 +390,7 @@ export default {
   color: var(--text-primary);
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   text-align: center;
   outline: none;
@@ -366,7 +415,7 @@ export default {
 }
 
 .step-btn {
-  height: 22px;
+  height: 21px;
   border: 1px solid var(--border);
   border-radius: 5px;
   background: var(--bg-header);
@@ -374,13 +423,56 @@ export default {
   font-size: 13px;
   line-height: 1;
   cursor: pointer;
-  transition: background-color 0.12s ease, color 0.12s ease;
 }
 
 .step-btn:hover {
   background: var(--accent-soft);
   color: var(--accent);
   border-color: var(--accent-strong-30);
+}
+
+.yaw-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.yaw-bar .step-pills {
+  flex: 1;
+  justify-content: space-between;
+}
+
+.yaw-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 5px 0 4px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.yaw-input {
+  width: 36px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: right;
+  -moz-appearance: textfield;
+}
+
+.yaw-input::-webkit-inner-spin-button,
+.yaw-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 .step-bar {
@@ -399,7 +491,7 @@ export default {
 
 .step-pills {
   display: flex;
-  gap: 3px;
+  gap: 2px;
   padding: 2px;
   border-radius: 7px;
   background: var(--bg-input);
@@ -407,15 +499,17 @@ export default {
 }
 
 .step-pill {
+  flex: 1 1 auto;
   height: 20px;
-  padding: 0 7px;
+  padding: 0 5px;
   border: 0;
   border-radius: 5px;
   background: transparent;
   color: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 10px;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .step-pill.active {
@@ -435,14 +529,15 @@ export default {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   padding-top: 2px;
 }
 
+.goal-actions-left,
 .goal-actions-right {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .goal-actions :deep(.el-button) {

@@ -767,6 +767,8 @@ export default {
 }
 
 .series-chip-val {
+  flex: 0 0 auto;
+  white-space: nowrap;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 10.5px;

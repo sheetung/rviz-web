@@ -20,6 +20,8 @@
               @tool-change="onSceneToolChange"
               @recording-change="isSceneRecording = $event"
               @frame-list-change="onFrameListChange"
+              @goal-selected="onGoalSelectedFromScene"
+              @goal-altitude-change="onGoalAltitudeChange"
             />
             <RtspVideoOverlay
               v-if="showRtspVideo && rtspStreamUrl"
@@ -526,10 +528,13 @@
                   :fixed-frame="settingsSnapshot.fixedFrame"
                   :available-goal-topics="availableGoalTopics"
                   :current-pose="currentUavPose"
+                  :active-tool="activeSceneTool"
+                  :has-preview="Boolean(scene3dRef?.hasGoalPreview)"
                   @goal-update="onGoalUpdate"
                   @goal-preview="onGoalPreview"
                   @goal-publish="onGoalPublish"
-                  @activate-goal-tool="activateSceneTool('2d_goal')"
+                  @goal-clear-preview="onGoalClearPreview"
+                  @activate-goal-tool="toggleGoalToolFromPanel"
                 />
               </WorkbenchPanel>
             </div>
@@ -737,7 +742,8 @@ export default {
         topic: '',
         x: 0,
         y: 0,
-        z: 0
+        z: 1.5,
+        yaw: 0
       },
       position: {
         odomTopic: '',
@@ -959,7 +965,37 @@ export default {
 
     const activateSceneTool = (tool) => {
       scene3dRef.value?.setGoalTopic?.(settingsSnapshot.value.goal.topic)
+      if (tool === '2d_goal') {
+        const z = Number(settingsSnapshot.value.goal.z)
+        scene3dRef.value?.setGoalAltitude?.(Number.isFinite(z) && z > 0 ? z : 1.5)
+      }
       scene3dRef.value?.setNavigationTool?.(tool)
+    }
+
+    const toggleGoalToolFromPanel = () => {
+      activateSceneTool(activeSceneTool.value === '2d_goal' ? 'move' : '2d_goal')
+    }
+
+    const onGoalSelectedFromScene = (picked) => {
+      if (!picked) return
+      settingsSnapshot.value.goal = normalizeGoal({
+        ...settingsSnapshot.value.goal,
+        x: picked.x,
+        y: picked.y,
+        z: picked.z,
+        yaw: picked.yaw
+      })
+    }
+
+    const onGoalAltitudeChange = (z) => {
+      settingsSnapshot.value.goal = normalizeGoal({
+        ...settingsSnapshot.value.goal,
+        z
+      })
+    }
+
+    const onGoalClearPreview = () => {
+      scene3dRef.value?.clearGoalPreview?.()
     }
 
     const onSceneToolChange = (tool) => {
@@ -1093,7 +1129,8 @@ export default {
       topic: typeof goal?.topic === 'string' ? goal.topic.trim() : '',
       x: Number(goal?.x) || 0,
       y: Number(goal?.y) || 0,
-      z: Number(goal?.z) || 0
+      z: Number.isFinite(Number(goal?.z)) ? Number(goal.z) : 0,
+      yaw: Number(goal?.yaw) || 0
     })
 
     const onGoalUpdate = (goal) => {
@@ -1166,6 +1203,10 @@ export default {
       captureSceneScreenshot,
       toggleSceneRecording,
       activateSceneTool,
+      toggleGoalToolFromPanel,
+      onGoalSelectedFromScene,
+      onGoalAltitudeChange,
+      onGoalClearPreview,
       onSceneToolChange,
       toggleGrid,
       toggleAxes,
