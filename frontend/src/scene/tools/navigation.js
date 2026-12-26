@@ -10,6 +10,7 @@ const GOAL_COLOR = 0xfbbf24 // Warm aviation amber-gold
 const GOAL_CORE_COLOR = 0xfde68a
 const POSE_COLOR = 0x38bdf8 // Crisp telemetry cyan
 const POSE_CORE_COLOR = 0xbae6fd
+const FIXED_BEACON_ARROW_LENGTH = 1.25
 
 function buildReticleGroup(color) {
   const group = new THREE.Group()
@@ -405,8 +406,8 @@ export function createNavigation({
     if (!isDragging) hideHoverReticle()
   }
 
-  // ---- 3D Waypoint Beacon (drag preview & persistent active goal marker) ----
-  const layoutPreviewBeacon = (position, yawRad, length = 1.45) => {
+  // ---- 3D Waypoint Beacon (fixed-length arrow during drag & persistent marker) ----
+  const layoutPreviewBeacon = (position, yawRad) => {
     if (!previewBeacon?.userData) return
     const { base, headGroup, arrowGroup, shaft, tip, fin } = previewBeacon.userData
     const z = Math.max(0, Number(position.z) || 0)
@@ -416,8 +417,7 @@ export function createNavigation({
     headGroup.position.set(0, 0, z)
     headGroup.rotation.z = yawRad
 
-    const arrowLen = Math.max(0.95, Math.min(length, 3.2))
-    const shaftLen = Math.max(0.45, arrowLen - 0.34)
+    const shaftLen = Math.max(0.45, FIXED_BEACON_ARROW_LENGTH - 0.34)
     shaft.scale.y = shaftLen
     shaft.position.set(shaftLen / 2, 0, 0)
     tip.position.set(shaftLen + 0.17, 0, 0)
@@ -475,7 +475,7 @@ export function createNavigation({
       dragCurrentPosition = dragStartPosition.clone()
 
       const beacon = ensurePreviewBeacon(isPose)
-      if (beacon) layoutPreviewBeacon(dragStartPosition, 0, 1.35)
+      if (beacon) layoutPreviewBeacon(dragStartPosition, 0)
 
       const rect = containerRef.value.getBoundingClientRect()
       hoverCursor.value = {
@@ -517,7 +517,7 @@ export function createNavigation({
     const isPose = currentNavigationTool === '2d_pose'
 
     const beacon = ensurePreviewBeacon(isPose)
-    if (beacon) layoutPreviewBeacon(dragStartPosition, yaw, dist > 0.08 ? dist : 1.35)
+    if (beacon) layoutPreviewBeacon(dragStartPosition, yaw)
 
     const rect = containerRef.value.getBoundingClientRect()
     hoverCursor.value = {
@@ -559,7 +559,7 @@ export function createNavigation({
     } else {
       // Keep the crisp 3D waypoint beacon persistent after publishing!
       const beacon = ensurePreviewBeacon(false)
-      if (beacon) layoutPreviewBeacon(start, yaw, 1.45)
+      if (beacon) layoutPreviewBeacon(start, yaw)
       emit('goal-selected', {
         x: Number(start.x.toFixed(2)),
         y: Number(start.y.toFixed(2)),
@@ -737,7 +737,7 @@ export function createNavigation({
     const position = new THREE.Vector3(nextGoal.x, nextGoal.y, nextGoal.z)
     const yawRad = nextGoal.yaw * Math.PI / 180
     const beacon = ensurePreviewBeacon(false)
-    if (beacon) layoutPreviewBeacon(position, yawRad, 1.45)
+    if (beacon) layoutPreviewBeacon(position, yawRad)
   }
 
   const publishGoalPoseFromInput = (goal, topicName = '') => {
